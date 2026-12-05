@@ -49,6 +49,7 @@
     "verify:bundle": "node scripts/build-bundle.ts --check",
     "verify:plugin": "node scripts/verify-plugin.ts",
     "verify:claude-directory": "node scripts/build-claude-directory.ts --check",
+    "verify:wwip": "node --test --test-reporter=spec \"packages/evidence-integrity/test/*.test.ts\"",
     "test:sandbox": "node --test --test-reporter=spec \"packages/mcp/test/sandbox/*.test.ts\"",
     "test:privacy": "node --test --test-reporter=spec \"packages/mcp/test/privacy/*.test.ts\" \"packages/mcp/test/canvas/plugin-path.test.ts\"",
     "test:canvas": "node --test --test-reporter=spec \"packages/mcp/test/canvas/*.test.ts\"",
