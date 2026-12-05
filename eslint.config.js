@@ -113,7 +113,7 @@ export default defineConfig(
     rules: { "no-restricted-globals": ["error", { name: "fetch", message: "The library never fetches; the page injects a store." }, { name: "document", message: "The library is DOM-free." }, { name: "window", message: "The library is DOM-free." }, { name: "location", message: "The library is DOM-free." }] },
   },
   {
-    files: ["scripts/**/*.ts", "evals/**/*.ts", "packages/mcp/test/**/*.ts", "packages/wallprint-web/test/**/*.ts"],
+    files: ["scripts/**/*.ts", "evals/**/*.ts", "packages/mcp/test/**/*.ts", "packages/wallprint-web/test/**/*.ts", "packages/evidence-integrity/test/**/*.ts"],
     rules: {
       "@typescript-eslint/no-unsafe-assignment": "off",
       "@typescript-eslint/no-unsafe-member-access": "off",

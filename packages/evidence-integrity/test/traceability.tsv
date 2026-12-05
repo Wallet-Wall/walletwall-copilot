@@ -1,0 +1,232 @@
+test	family	category	layer	platform	requirements	description
+T-L0-01	T-L0	P	L4	ANY	7	NIST SHA-512 known answers: empty, abc, the 448- and 896-bit messages, one million a
+T-L0-02	T-L0	B	L4	ANY	7	lengths 111, 112, 127, 128, 239 and 240 bytes (padding boundaries)
+T-L0-03	T-L0	N	L4	ANY	TU-5	a CRLF/LF pair and a BOM/no-BOM pair of otherwise equal files
+T-L0-04	T-L0	P	L6	ANY	7	sha512sum, shasum -a 512, openssl dgst -sha512 and Get-FileHash on the vector inputs
+T-L0-05	T-L0	P	L5	ANY	7	the L0 text form reproduces sha512sum output byte for byte
+T-ENC-01	T-ENC	N	L2	ANY	3.1,9.2,AX-8,TU-1	manifest text beginning EF BB BF
+T-ENC-02	T-ENC	N	L2	ANY	3.1,TU-1	overlong encoding C0 80
+T-ENC-03	T-ENC	N	L2	ANY	TU-1	encoded surrogate ED A0 80
+T-ENC-04	T-ENC	N	L2	ANY	TU-1	F4 90 80 80 (above U+10FFFF)
+T-ENC-05	T-ENC	N	L2	ANY	TU-1	truncated sequence E2 82 at the end
+T-ENC-06	T-ENC	N	L2	ANY	TU-1	stray continuation byte 80
+T-ENC-07	T-ENC	N	L2	ANY	TU-1	CESU-8 pair ED A0 BD ED B8 80
+T-ENC-08	T-ENC	C	L2	ANY	TU-1	a BOM followed by ill-formed bytes
+T-ENC-09	T-ENC	N	L2	ANY	TU-1	UTF-16LE text with the FF FE mark
+T-ENC-10	T-ENC	N	L2	ANY	TU-1	UTF-16LE text without a mark (NUL bytes)
+T-ENC-11	T-ENC	N	L2	ANY	13-classes,AX-8,TU-1	sums file with a BOM; sums file with ill-formed UTF-8
+T-UNI-01	T-UNI	N	L2	ANY	TU-1,TU-4	string value with the escape for U+D800 alone
+T-UNI-02	T-UNI	N	L2	ANY	TU-1	escape for U+DC00 alone
+T-UNI-03	T-UNI	N	L2	ANY	TU-1	a low surrogate escape followed by a high surrogate escape
+T-UNI-04	T-UNI	N	L2	ANY	TU-1	a high surrogate escape followed by an escaped ASCII letter
+T-UNI-05	T-UNI	N	L2	ANY	TU-1	a high surrogate escape at the end of a string
+T-UNI-06	T-UNI	C	L2	ANY	TU-1	an unpaired surrogate inside an unknown member name
+T-UNI-07	T-UNI	C	L2	ANY	3.1,TU-1	an unpaired surrogate early in the text and a repeated member later
+T-UNI-08	T-UNI	P	L3	ANY	TU-2	a path spelled with the escape for a in place of the letter a
+T-UNI-09	T-UNI	N	L2	ANY	TU-3	a valid surrogate-pair escape inside a path value
+T-UNI-10	T-UNI	N	L2	ANY	TU-3,TU-4	the noncharacter U+FFFF (raw EF BF BF) inside the subject id
+T-UNI-11	T-UNI	N	L2	ANY	TU-3	a non-ASCII member name at the root
+T-UNI-12	T-UNI	P	L6	ANY	I-22,TU-3	scan every result, receipt and conformance run that the suite produces
+T-UNI-13	T-UNI	N	L2	ANY	3.1,TU-1	escapes with fewer than four hex digits, non-hex digits, or an unknown escape letter
+T-UNI-14	T-UNI	P	L3	ANY	8,DL-3,I-5,TU-6	preimage bytes of admitted manifests and of outputs
+T-ADM-01	T-ADM	P	L3	ANY	3.4,9.1,9.2	a minimal manifest
+T-ADM-02	T-ADM	B	L2	ANY	LM-3	a manifest at every structural maximum (4,992,465 bytes compact)
+T-ADM-03	T-ADM	N	L2	ANY	9.1,9.2,A-PTR-4,I-3	one manifest per code of classes C4 to C9
+T-ADM-04	T-ADM	C	L2	ANY	9.2	defects in several classes
+T-ADM-05	T-ADM	C	L2	ANY	A-ORDER-1,A-ORDER-2	inside one class, a later code at an earlier position and an earlier code at a later position
+T-ADM-06	T-ADM	N	L2	ANY	A-ORDER-4,A-PTR-3,A-PTR-5	unknown members at the root and inside an entry, with distinctive names
+T-ADM-07	T-ADM	N	L2	ANY	6.2,A-PTR-4	each C9 code: NOT_SORTED, DUPLICATE_PATH (adjacent equal), CASE_FOLD_COLLISION, PATH_PREFIX_CONFLICT, SELF_PATH_CONFLICT, SIDECAR_CONFLICT
+T-ADM-08	T-ADM	N	L2	ANY	A-PTR-1	errors of classes C0 to C3a
+T-ADM-09	T-ADM	N	L2	ANY	3.2,A-ORDER-4	numbers as a root member, a nested member and an array element
+T-ADM-10	T-ADM	P	L4	ANY	AX-1,LC-1	the fault-injecting adapter logs every operation during manifest admission
+T-ADM-11	T-ADM	N	L2	ANY	1,A-ORDER-3,A-PTR-2,I-9	type absent, not a string, or another value; manifestVersion absent or another value
+T-ADM-12	T-ADM	B	L2	ANY	LM-1	10,000 and 10,001 entries; 0 entries; 8 and 9 sidecars; an empty sidecar array
+T-ADM-13	T-ADM	N	L2	ANY	A-1,A-2,I-2	an unknown digest member such as sha3_512 in an entry
+T-ADM-14	T-ADM	B	L2	ANY	3.3,A-ORDER-5,CT-6,LM-2	bytes 18446744073709551615 and 18446744073709551616; a leading zero, a sign, an empty string
+T-ADM-15	T-ADM	N	L2	ANY	3.3,A-ORDER-5,I-6	upper-case hex, a 0x prefix, wrong lengths in sha512 and sha256
+T-PATH-01	T-PATH	B	L2	ANY	6.1,LM-1	64- and 65-byte segments, 240- and 241-byte paths, 16 and 17 segments
+T-PATH-02	T-PATH	N	L2	ANY	6.1	reserved stems in several cases and with extensions: nul, Con.txt, com9.log, LPT0
+T-PATH-03	T-PATH	N	L2	ANY	6.1,A-ORDER-5	trailing dot, leading hyphen, ".", "..", an empty segment, a character outside the alphabet
+T-PATH-04	T-PATH	C	L2	ANY	A-ORDER-5	one path with several defects
+T-PATH-05	T-PATH	N	L2	ANY	6.2	case-fold collisions, including prefix collisions such as Docs/x beside docs/y
+T-EXP-01	T-EXP	P	L5	ANY	EP-1,EP-2,EP-6,FP-2	argument value equal to the target's digest or the manifest identity
+T-EXP-02	T-EXP	N	L5	ANY	EP-2,EP-6,FP-2	argument value of a different file or manifest
+T-EXP-03	T-EXP	N	L2	ANY	A-1,A-3,EP-3	a 64-character value, the length of a SHA-256 digest
+T-EXP-04	T-EXP	N	L2	ANY	3.3,EP-3,I-6	128 characters with upper-case or non-hex characters
+T-EXP-05	T-EXP	P	L5	ANY	13-classes,EP-1,EP-4	sums files with two spaces and with a space and an asterisk
+T-EXP-06	T-EXP	N	L2	ANY	13-classes,EP-4	sums files with two lines, no final LF, CRLF, an escaped name, a 127-character digest, a bad separator, an empty name, a non-ASCII name
+T-EXP-07	T-EXP	C	L2	ANY	EP-4	a sums file with several defects
+T-EXP-08	T-EXP	N	L2	ANY	13-classes,EP-5	a name whose last component differs from the target argument's
+T-EXP-09	T-EXP	P	L2	ANY	EP-5	names with a directory prefix: dir/file and ./file
+T-EXP-10	T-EXP	B	L4	ANY	13-classes,AX-3,EP-4,LM-1	sums files of 4,096 and 4,097 bytes
+T-EXP-11	T-EXP	C	L5	ANY	EP-6,LC-2	check with a manifest identity mismatch and a declared total above the limit
+T-EXP-12	T-EXP	N	L6	ANY	EP-8,I-30	scan standard output, standard error, results and receipts for a planted expected value
+T-EXP-13	T-EXP	N	L5	ANY	EP-1	both an argument and a sums file
+T-EXP-14	T-EXP	N	L5	ANY	D-6,EP-9	a sums file inside the scope that is not a declared sidecar
+T-EXP-15	T-EXP	P	L2	ANY	15.4-limitations,EP-7	limitations with and without an expectation
+T-AUX-01	T-AUX	N	L4	ANY	9.2,AX-2	the manifest, sums file or vector file is a symbolic link (Linux) or a junction (Windows)
+T-AUX-02	T-AUX	N	L4	LINUX	AX-2,AX-4,R-6	an input that is a directory, and one that is a FIFO (the open never blocks)
+T-AUX-03	T-AUX	N	L4	ANY	9.2,AX-2	an input that does not exist
+T-AUX-04	T-AUX	N	L4	LINUX	AX-2	an input without read permission (run as a non-root user)
+T-AUX-05	T-AUX	N	L4	ANY	9.2,AX-4,AX-5,AX-6,AX-7	fault injection: the input changes between lstat and open, during the read, and after the read
+T-AUX-06	T-AUX	N	L4	ANY	AX-2,I-27,ID-2	fault injection: the input's identity is unavailable
+T-AUX-07	T-AUX	B	L4	ANY	17,3.1,AX-3,I-8,LM-1,LM-3	manifests of 8,388,608 and 8,388,609 bytes
+T-AUX-08	T-AUX	P	L4	ANY	AX-6	the fault-injecting adapter counts bytes and chunk sizes of auxiliary reads
+T-AUX-09	T-AUX	P	L4	ANY	15.4-exclusion-statuses,AX-11,AX-8,CT-3,D-4,I-17	self file equal; absent; different size; same size with different bytes; unreadable; a directory or a link
+T-AUX-10	T-AUX	P	L4	ANY	15.4-exclusion-statuses,AX-12,CT-3,D-3,D-5,FB-7,I-17	sidecars present, absent and non-regular, with an operation log
+T-AUX-11	T-AUX	N	L5	ANY	AX-13,LC-1	receipt path that exists as a file, a directory or a dangling link
+T-AUX-12	T-AUX	N	L5	ANY	AX-13	receipt parent missing, or a file
+T-AUX-13	T-AUX	N	L5	ANY	AX-13,D-7,I-18	receipt parent inside the scope: directly, through a junction (Windows), through a symbolic link (Linux), and through an identity-equal chain (fault injection for a bind mount)
+T-AUX-14	T-AUX	C	L5	ANY	AX-10,LC-2	a missing scope root and a malformed manifest
+T-AUX-15	T-AUX	P	L4	ANY	AX-1	operation log across all scenarios
+T-AUX-16	T-AUX	N	L6	ANY	A-PTR-5,AX-9,I-30,OS-6	scan errors, findings and diagnostics for a planted content marker
+T-NAME-01	T-NAME	P	L4	WINDOWS	I-21,NP-1,TM-1,TU-5	two names that differ only in an unpaired surrogate, created through platform APIs
+T-NAME-02	T-NAME	P	L4	LINUX	I-21,NP-1,TU-5	names containing the bytes FF and FE
+T-NAME-03	T-NAME	P	L2	ANY	NP-2,NP-3	non-ASCII names, names with spaces, paths deeper than 16 levels or longer than 240 bytes
+T-NAME-04	T-NAME	N	L4	ANY	I-13,NP-4,NP-6	an on-disk case variant of a declared path
+T-NAME-05	T-NAME	N	L4	ANY	NP-5	NFC and NFD spellings of one name on disk
+T-NAME-06	T-NAME	N	L4	WINDOWS	NP-2,NP-7	entries t., "u " and CON beside declared t and u
+T-NAME-07	T-NAME	N	L5	ANY	NP-8,TU-5	a path argument containing U+FFFD (all platforms) or an unpaired surrogate (Windows)
+T-NAME-08	T-NAME	P	L2	ANY	NP-3	property test over generated names
+T-NAME-09	T-NAME	P	L4	WINDOWS	NP-7	the 8.3 short name of a declared file
+T-NAME-10	T-NAME	P	L2	ANY	15.4-values,NP-3,OS-3	findings mixing RelPaths and PathRefs
+T-NAME-11	T-NAME	P	L4	WINDOWS	R-5	a declared file that also has an alternate data stream
+T-FB-01	T-FB	N	L4	ANY	FB-1	scope root that is a symbolic link (Linux) or a junction (Windows)
+T-FB-02	T-FB	P	L4	ANY	FB-2	scope root reached through an ancestor link
+T-FB-03	T-FB	N	L4	ANY	FB-1	scope root missing; scope root that cannot be listed
+T-FB-04	T-FB	N	L4	ANY	FB-1	scope root that is a regular file
+T-FB-05	T-FB	N	L4	ANY	FB-3,LC-7	fault injection: the root is replaced after enumeration
+T-FB-06	T-FB	C	L4	ANY	FB-3	fault injection: the root is replaced after evaluation, with a definitive difference present
+T-FB-07	T-FB	N	L4	ANY	D-2,FB-4,I-14,I-28,TM-1	links and junctions as final and intermediate components of declared paths, and undeclared
+T-FB-08	T-FB	N	L4	ANY	FB-5,I-28	device boundary by fault injection (and a privileged Linux mount on manual dispatch)
+T-FB-09	T-FB	B	L4	MANUAL	FB-6,LM-1,LM-4	100,000 and 100,001 entries; depth 64 and 65; entry paths of 4,096 and 4,097 bytes; scope path bytes at and above the limit
+T-FB-10	T-FB	C	L4	ANY	FB-6,LM-4	a tree violating two enumeration limits, listed by the fault-injecting adapter in different orders
+T-FB-11	T-FB	N	L4	LINUX	FB-6	a directory without list permission, with declared files below
+T-FB-12	T-FB	N	L4	ANY	FB-6,LC-4	fault injection: an entry vanishes between listing and lstat
+T-ID-01	T-ID	N	L4	ANY	ID-1,ID-3	two declared paths that are hard links to one file
+T-ID-02	T-ID	N	L4	ANY	ID-4	a declared file hard-linked to a sidecar, and one to the self file
+T-ID-03	T-ID	P	L4	ANY	ID-1,ID-6	a declared file hard-linked to a file outside the scope
+T-ID-04	T-ID	N	L4	ANY	ID-5	a declared file hard-linked to an undeclared file inside the scope
+T-ID-05	T-ID	N	L4	ANY	I-27,ID-2	fault injection: an entry reports file index 0
+T-ID-06	T-ID	N	L4	ANY	ID-8	fault injection: the handle's identity differs from enumeration
+T-ID-07	T-ID	N	L4	ANY	ID-8	fault injection: size or times change during the read
+T-ID-08	T-ID	N	L4	ANY	ID-8	fault injection: the path reports another identity after the read
+T-ID-09	T-ID	P	L4	ANY	ID-3	aliased declared files where one fails S6 and is never read
+T-ID-10	T-ID	P	L4	ANY	FP-2,ID-6	a FINGERPRINT target with link count 2
+T-STEP-01	T-STEP	N	L2	ANY	LC-4	declared size 2^32 + 1
+T-STEP-02	T-STEP	N	L4	ANY	FB-7,LC-4	S2: entry absent; ancestor absent; ancestor a link; ancestor a file; ancestor not listable
+T-STEP-03	T-STEP	N	L4	ANY	FB-5,LC-4,R-6	S3: a directory, a link, a FIFO (Linux), a device boundary (fault injection) at a declared path
+T-STEP-04	T-STEP	N	L4	ANY	LC-4	S4: permission (Linux), vanished and a final link swapped in (fault injection)
+T-STEP-05	T-STEP	N	L4	ANY	LC-4	S6: actual size smaller, larger, and larger than 2^32
+T-STEP-06	T-STEP	N	L4	ANY	ID-8,LC-4	fault injection: bytes read differ from the size
+T-STEP-07	T-STEP	N	L4	ANY	LC-4	S9a mismatch with sha256 declared
+T-STEP-08	T-STEP	N	L4	ANY	A-4,I-3,LC-4	S9b mismatch
+T-STEP-09	T-STEP	P	L4	ANY	LC-4	all steps pass, with and without sha256
+T-STEP-10	T-STEP	P	L2	ANY	15.4-file-statuses,LC-3	every primary status against 04 E.1
+T-SCN-01	T-SCN	P	L5	ANY	CT-4	an all-matching tree with a self file and sidecars
+T-SCN-02	T-SCN	N	L5	ANY	15.4-findings,LC-3,OS-3,TM-1	one scenario per finding code and primary status
+T-SCN-03	T-SCN	C	L5	ANY	CT-2,CT-4	missing, extra and content mismatch together
+T-SCN-04	T-SCN	C	L5	ANY	I-23	an unreadable file alone, and with a content mismatch
+T-SCN-05	T-SCN	C	L5	ANY	CT-4	a definitive difference, an unreadable directory and an extra file (Y15)
+T-SCN-06	T-SCN	P	L2	ANY	CT-2,CT-3,CT-5,I-15,I-24,LC-3	property over every scenario result
+T-SCN-07	T-SCN	P	L2	ANY	I-16,LC-7	property over every scenario result
+T-SCN-08	T-SCN	N	L5	ANY	D-8	an empty directory in the scope
+T-SCN-09	T-SCN	N	L5	ANY	D-3	no selfPath declared and the manifest inside the scope
+T-SCN-10	T-SCN	P	L5	ANY	CT-1,LC-7	a refused run
+T-SCN-11	T-SCN	P	L4	ANY	R-7	a zip archive declared in the scope, with an operation log
+T-INT-01	T-INT	P	L5	ANY	LC-3,LC-5	an interrupt during evaluation, sent by the harness after a fixed number of files
+T-INT-02	T-INT	P	L5	ANY	CT-1,LC-5	an interrupt during enumeration
+T-INT-03	T-INT	N	L5	ANY	LC-5,RE-3	an interrupt with a receipt requested
+T-INT-04	T-INT	C	L5	ANY	LC-5	an interrupt after a definitive difference
+T-INT-05	T-INT	P	L5	ANY	LC-5	one interrupt request after evaluation has completed (deferred)
+T-INT-07	T-INT	N	L5	ANY	LC-5	a second interrupt request while the first is deferred, during the receipt write
+T-INT-06	T-INT	P	L5	ANY	FP-2,LC-5	FINGERPRINT interrupted while reading
+T-OUT-01	T-OUT	P	L2	ANY	LC-6	the outcome function over every subset of the seven severities
+T-OUT-02	T-OUT	C	L2	ANY	LC-6	INVALIDATING with DEFINITIVE
+T-OUT-03	T-OUT	C	L2	ANY	I-23,LC-6	DEFINITIVE with INDETERMINATE
+T-OUT-04	T-OUT	P	L2	ANY	LC-6	only NOTICE findings
+T-AS-01	T-AS	P	L2	ANY	AS-1,AS-3	property over all results
+T-AS-02	T-AS	P	L2	ANY	AS-4	each case and each conditional addition to establishes
+T-AS-03	T-AS	P	L2	ANY	AS-4	the base set and each addition condition of doesNotEstablish
+T-AS-04	T-AS	P	L5	ANY	AS-2,AS-6	human-readable output for every case
+T-AS-05	T-AS	N	L6	ANY	5,AS-2,AS-5,I-1,I-12,I-29,R-0	scan human and machine output: none uses verified, valid, authentic, trusted or certified as a summary, nor a check mark or a badge
+T-AS-06	T-AS	N	L2	ANY	AS-3,AS-4,I-29,R-0	FP_DIGEST_ONLY and CM_COMPLETE_UNANCHORED
+T-AS-07	T-AS	P	L2	ANY	AS-1,AS-7,AS-8	every receipt against its result
+T-RCP-01	T-RCP	P	L5	ANY	OS-2,RE-1,RE-2,RE-4	eligible runs (SUCCESS, NEGATIVE, INDETERMINATE with a subject)
+T-RCP-02	T-RCP	N	L5	ANY	I-25,RE-2,RE-3	not eligible: REFUSED, NO_INPUT, INTERRUPTED, FINGERPRINT without a digest
+T-RCP-03	T-RCP	N	L4	ANY	AX-13,I-25,RE-4	fault injection: the write fails after creation
+T-RCP-04	T-RCP	N	L4	ANY	I-18,RE-4	fault injection: a file appears at the path before creation
+T-RCP-05	T-RCP	P	L5	ANY	15.2,15.4-limitations,RE-1,RE-5	defaults, --receipt-files and --receipt-time
+T-RCP-06	T-RCP	P	L5	ANY	RE-6	two runs without time
+T-RCP-07	T-RCP	N	L6	ANY	OS-6,RE-5	scan every receipt
+T-RCP-08	T-RCP	P	L5	ANY	RE-2	check with a manifest identity mismatch and a receipt requested
+T-RCP-09	T-RCP	P	L4	LINUX	AX-13	file mode of a written receipt
+T-EXIT-01	T-EXIT	P	L5	ANY	EX-1,EX-4,FP-3,I-10	rows X01 and X29 of 04 EX-4 for every command
+T-EXIT-02	T-EXIT	N	L5	ANY	15.4-fingerprint-statuses,EX-1,EX-4,EX-6,FP-1,FP-2,FP-3,FP-4	rows X02 to X28 of 04 EX-4 for every applicable command column
+T-EXIT-03	T-EXIT	P	L6	ANY	15.4-fingerprint-statuses,EX-3,FP-3	every scenario
+T-EXC-01	T-EXC	C	L5	ANY	AX-10,EX-2,EX-5,LC-1,LC-2	each combined condition Y01 to Y16 of 04 EX-5
+T-USE-01	T-USE	N	L5	ANY	16.1	each usage code of 04 H
+T-USE-02	T-USE	C	L5	ANY	16.1	several usage errors at once
+T-USE-03	T-USE	N	L5	ANY	16.1	options naming another algorithm, such as --expect-sha256
+T-OUTP-01	T-OUTP	P	L5	ANY	OC-1,OS-3	--json for every outcome
+T-OUTP-02	T-OUTP	N	L5	ANY	OC-1	exit 64, and exit 70 from an internal error injected in a test build
+T-OUTP-03	T-OUTP	N	L6	ANY	EP-8,OC-1	scan standard error for planted content and expected-value markers
+T-OUTP-04	T-OUTP	P	L5	ANY	OC-2	--help and --version
+T-OUTP-05	T-OUTP	N	L5	ANY	EX-6,OC-3	standard output closed before the result is written
+T-OUTP-06	T-OUTP	P	L6	ANY	AX-9,I-30,OS-5,OS-6	scan results for clock readings and for the test's temporary directory path
+T-DET-01	T-DET	P	L5	ANY	I-11,I-19,OS-3,OS-4,RE-6	the same scenario run twice
+T-DET-02	T-DET	P	L5	ANY	I-19,OS-4	platform-neutral scenarios on Linux and on Windows
+T-DET-03	T-DET	P	L5	MANUAL	OS-4	the scenario families under Node 22 and Node 24
+T-DET-04	T-DET	N	L6	ANY	OS-4	interrupted runs and timed receipts
+T-LIM-01	T-LIM	B	L5	MANUAL	FP-2,LC-4	a file of exactly 2^32 bytes through the CLI (Linux)
+T-LIM-02	T-LIM	N	L5	ANY	FP-2,I-8,LM-1	a sparse file of 2^32 + 1 bytes, declared and as a FINGERPRINT target
+T-LIM-03	T-LIM	N	L2	ANY	CT-6,LM-2	declared totals above 2^36 and above 2^64
+T-LIM-04	T-LIM	B	L2	ANY	17,LM-1	the limits member of results
+T-DEP-01	T-DEP	P	L6	ANY	DL-1,DL-10,DL-2,ID-10	the static closure of each layer
+T-DEP-02	T-DEP	N	L6	ANY	DL-1,DL-10	positive control: a planted forbidden import in L2 and in L4
+T-DEP-03	T-DEP	N	L6	ANY	DL-10,DL-2	positive control: a planted forbidden global in L2
+T-DEP-04	T-DEP	P	L6	ANY	DL-5	the import graph
+T-DEP-05	T-DEP	P	L6	ANY	DL-4	package entry points and the CLI evaluation entry
+T-DEP-06	T-DEP	P	L6	ANY	DL-3,DL-6,I-5,TU-6	evidence-integrity sources
+T-DEP-07	T-DEP	P	L6	ANY	DL-7	main.ts and server.ts closures; npm run verify
+T-DEP-08	T-DEP	P	L6	ANY	DL-8,DL-9,ID-10	shared primitives, package.json dependencies and package-lock.json
+T-NET-01	T-NET	P	L6	ANY	I-7	static scan of L2 to L5 for net, http, https, tls, dns, undici, fetch and WebSocket
+T-NET-02	T-NET	P	L6	ANY	I-7	the CLI under the repository's runtime network guard
+T-VEC-01	T-VEC	P	L5	ANY	15.3,15.3-V0-V5	the vectors command on the pinned file
+T-VEC-02	T-VEC	N	L5	ANY	15.3-V0-V5	a vector file whose SHA-512 differs from the pin
+T-VEC-03	T-VEC	N	L5	ANY	15.3-V0-V5	a missing, an oversized, and (with a test pin) a malformed vector file
+T-VEC-04	T-VEC	N	L5	ANY	15.3	a test build with one deliberately wrong expected value
+T-SCH-01	T-SCH	P	L6	ANY	15.1,15.2,15.3,15.4-findings,15.4-values,3.2,AS-1,AS-7,CN-1,OS-1,OS-2,RE-6	every emitted object against 04 B
+T-SCH-02	T-SCH	N	L6	ANY	I-26	scan the schema definitions for members such as experimental, preRelease, maturity, stability, audited, certified
+T-SCH-03	T-SCH	P	L6	ANY	15.1,FP-4,OS-1	the consistency rules of 04 B.1
+T-PY-01	T-PY	P	L6	PY	3.4,8,CN-1	the Python confirmer on L0, JCS-WW, preimage bytes, admission with precedence, paths and C3a
+T-PY-02	T-PY	N	L6	PY	CN-1	positive control: a deliberately wrong expected value
+T-DOC-01	T-DOC	P	DOC	ANY	I-26,OC-2	profile text, README, help and version
+T-DOC-02	T-DOC	N	DOC	ANY	0,AS-5,I-20,ID-9	phrase scan of new texts with a planted positive control
+T-DOC-03	T-DOC	N	DOC	ANY	-	private-reference scan of the public profile text with planted positive controls
+T-AS-08	T-AS	P	L2	ANY	AS-4,OS-3	both assurance lists follow registry order with no repetition, for every input
+T-RAS-01	T-RAS	P	L2	ANY	AS-2,AS-8	every aggregate statement refers to nothing a default receipt lacks; only E_FILE_STATUSES is per-file
+T-RAS-02	T-RAS	P	L2	ANY	AS-4,AS-8,RE-2	for every eligible case, default receipt = result minus E_FILE_STATUSES; opt-in receipt = result
+T-RAS-03	T-RAS	P	L2	ANY	AS-8,RE-5	buildReceipt selects assurance for the receipt object itself
+T-RAS-04	T-RAS	P	L5	ANY	AS-8,RE-2,RE-5	default and opt-in receipts written for every eligible outcome
+T-BND-01	T-BND	C	L4	ANY	LC-1,LC-3,LC-5,LC-7,I-31	interrupt immediately before entry into EVALUATION: NOT_EVALUATED, null counts and files, no classification
+T-BND-02	T-BND	C	L4	ANY	LC-1,LC-3,LC-5,CT-3	interrupt immediately after entry into EVALUATION: PARTIAL, NOT_CHECKED, exclusions notChecked, classification performed
+T-BND-03	T-BND	C	L4	ANY	FB-3,LC-3,LC-7,AS-4,RE-2	root invalidation after enumeration: INDETERMINATE, NOT_EVALUATED, a receipt that implies no evaluation
+T-BND-04	T-BND	N	L4	ANY	FB-7,LC-3	enumeration observations are not reported when EVALUATION never started
+T-BND-05	T-BND	C	L4	ANY	FP-2,AS-3	FINGERPRINT interrupted before (NOT_EVALUATED) and after (NOT_CHECKED) entry into EVALUATION
+T-IAS-01	T-IAS	C	L4	ANY	AS-2,LC-4,LC-5	interrupted check keeps completed definitive and indeterminate statuses; E_INTERRUPTED wording
+T-IAS-02	T-IAS	N	L4	ANY	LC-4,LC-5	a file abandoned mid-read is NOT_CHECKED, never described as unread
+T-IAS-03	T-IAS	C	L5	ANY	15.3	interrupted conformance run: total = passed + failed + notRun
+T-IDN-01	T-IDN	N	L4	ANY	ID-2,FB-6,I-27	a directory entry with an unavailable identity refuses the run
+T-IDN-02	T-IDN	N	L4	ANY	ID-1,LC-4,FB-3,AX-5	an unavailable identity never satisfies an identity comparison
+T-IDN-03	T-IDN	N	L4	ANY	FB-1,ID-2	the scope root's identity unavailable: INPUT_IDENTITY_UNAVAILABLE
+T-XC-01	T-XC	C	L4	ANY	EX-4,FP-2	target changed (3) versus target refused (2) versus auxiliary input changed (2)
+T-SEP-01	T-SEP	P	L5	ANY	EP-6,EP-10,15.1	manifest identity mismatch: ADMITTED, identity kept, errors null, comparison MISMATCH
+T-SEP-02	T-SEP	N	L5	ANY	EP-10,15.1	expectation admission errors only in expectation.error; comparison NOT_COMPARED
+T-CLN-01	T-CLN	N	L4	ANY	RE-4,RE-8,I-25	failed write and failed cleanup: FAILED, no identity, residual file, RECEIPT_CLEANUP_FAILED
+T-CLN-02	T-CLN	N	L4	ANY	RE-4,I-25	cleanup never removes an entry the verifier did not create
+T-CLN-03	T-CLN	N	L5	ANY	AX-13,RE-4	a receipt path whose parent is missing is a usage error before any input is read
+T-CLN-04	T-CLN	P	L5	ANY	RE-9,AX-1	an existing receipt is hashed as ordinary payload content and never interpreted
+T-VEC-00	T-VEC	P	L6	ANY	15.3	the committed vector file is current and its SHA-512 is the pin
+T-INT-08	T-INT	P	L5	LINUX	LC-5,OC-1	a real SIGINT to the command line while it reads: exit 130 and a marked result
+T-FB-13	T-FB	B	L4	ANY	FB-6,LM-1,LM-4	enumeration limits at their exact boundaries with synthetic listings

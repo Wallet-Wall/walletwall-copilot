@@ -71,6 +71,10 @@ jobs:
         run: npm run verify:mcpb
       - name: Unit, WWEP conformance, adversarial, mutation and privacy suites
         run: npm test
+      - name: WWIP 0.1 integrity core and offline verifier (experimental, pre-release, unaudited)
+        env:
+          TZ: UTC
+        run: npm run verify:wwip
       - name: Conformance by claim category
         run: npm run conformance:report
       - name: Production dependency audit
@@ -117,6 +121,10 @@ jobs:
           npm run verify:mcpb
       - name: Unit, WWEP conformance, adversarial, mutation, privacy, temp-cleanup and canvas suites
         run: npm test
+      - name: WWIP 0.1 integrity core and offline verifier (experimental, pre-release, unaudited)
+        env:
+          TZ: UTC
+        run: npm run verify:wwip
 
   # Re-runs the pure suites (no temp files, no network) inside a container with no network and a read-only
   # root filesystem and a read-only source mount, so the offline and read-only claims are exercised by the OS.

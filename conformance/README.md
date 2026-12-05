@@ -20,3 +20,13 @@ A case passes only if every stated expectation holds. Expectations name support,
 Mutation tests (`packages/mcp/test/sandbox/mutation.test.ts`) alter chain ID, contract address, decimals, amount, freshness, finality, authority and the dependency graph of a known-good bundle and require rejection, a violation, or a downgrade.
 
 `npm run test:evidence-identity-mutation` mutates the engine's source instead: each broken implementation of subject identity, reused record ids, record order, the future check or the adapter's timeout sweep must fail a named test. It rewrites files while it runs, so it is a developer and review tool, not part of `npm test`.
+
+## WWIP 0.1 vectors (experimental)
+
+`wwip-vectors-0.1.json` holds the conformance vectors of the WalletWall Integrity Profile 0.1 (`spec/INTEGRITY_PROFILE.md`;
+experimental, pre-release and unaudited). Inputs are lowercase hexadecimal of exact bytes; refusal expectations are
+written by hand in `packages/evidence-integrity/test/support/vector-cases.ts`, and the file is generated from them by
+`packages/evidence-integrity/test/support/gen-vectors.ts`. Its SHA-512 is pinned in the verifier
+(`packages/evidence-integrity/src/core/constants.ts`), which refuses any other file before parsing it.
+`wwip-python/confirm.py` is an independent confirmer written from the specification alone (Python standard library only);
+`npm run verify:wwip` runs it, and `node scripts/evidence-verify.ts vectors` runs the vectors against the reference.

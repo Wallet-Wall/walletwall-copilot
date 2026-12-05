@@ -53,6 +53,10 @@ const ALLOWED_SHA256_COMPUTATION_FILES = new Set([
   "packages/wallprint-web/lib/artifact.ts",
   "packages/wallprint-web/lib/ledger.ts",
   "packages/wallprint-web/test/canonical-form.test.ts",
+  // WWIP 0.1 (experimental, pre-release, unaudited): the offline verifier checks a manifest entry's optional SHA-256
+  // compatibility value in the same read as its SHA-512 (spec/INTEGRITY_PROFILE.md A-4, S7, S9b). SHA-256 never
+  // substitutes for SHA-512 (I-3) and is never a WWIP identity; the WWIP suites use recorded known answers instead.
+  "packages/evidence-integrity/src/node/fs-adapter.ts",
 ]);
 
 const CURRENT_INTEGRITY_CONSUMERS = Object.freeze([
