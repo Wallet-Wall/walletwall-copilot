@@ -63,6 +63,10 @@ pin, and the independent Python confirmer, which needs a `python3` or `python` o
 platform only (POSIX permissions, FIFOs and byte names on Linux; junctions, short names, streams and unpaired-surrogate
 names on Windows).
 
+[`conformance/wwip-interop/`](../../conformance/wwip-interop/README.md) holds a small synthetic evidence package in the
+layout other WalletWall repositories publish, with the offline checks that apply to it, from this verifier and from
+standard tools; `test/interop-fixture.test.ts` pins them.
+
 Large inputs and Node 22 are checked by hand, never on every pull request:
 
 ```text

@@ -18,6 +18,7 @@ const TEXTS: Record<string, string> = {
   [PROFILE]: read(PROFILE),
   "packages/evidence-integrity/README.md": read("packages/evidence-integrity/README.md"),
   "conformance/wwip-python/README.md": read("conformance/wwip-python/README.md"),
+  "conformance/wwip-interop/README.md": read("conformance/wwip-interop/README.md"),
   help: helpText("evidence-verify"),
   version: versionText("evidence-verify", "0.1.0"),
 };
@@ -69,7 +70,7 @@ describe("T-DOC documents and wording", () => {
     assert.deepEqual(unnegatedClaims("It is not certified."), []);
   });
   test("T-DOC-03 private-reference and scaffolding scan of the public profile and READMEs, with planted positive controls", () => {
-    for (const name of [PROFILE, "packages/evidence-integrity/README.md", "conformance/wwip-python/README.md"]) assert.deepEqual(privateReferences(TEXTS[name]!), [], name);
+    for (const name of [PROFILE, "packages/evidence-integrity/README.md", "conformance/wwip-python/README.md", "conformance/wwip-interop/README.md"]) assert.deepEqual(privateReferences(TEXTS[name]!), [], name);
     const plants = [`see ${["someone", "walletwall"].join("/")}`, ["C:", "dev", "x"].join("/"), `mail ${["a.b", "example.org"].join("@")}`, "as OD-EI-12 decided", "resolves C-09", "per NS-03"];
     for (const plant of plants) {
       assert.ok(privateReferences(`${TEXTS[PROFILE]!}\n${plant}\n`).length > 0, plant);
