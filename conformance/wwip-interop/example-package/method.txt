@@ -1,0 +1,2 @@
+Synthetic example package for the WWIP 0.1 cross-repository compatibility fixture.
+It holds no measurement, no evidence and no claim.

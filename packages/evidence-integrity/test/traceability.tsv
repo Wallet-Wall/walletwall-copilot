@@ -241,3 +241,8 @@ T-CLN-10	T-CLN	N	L5	ANY	RE-4,15.4	the command line names the residual; RECEIPT_C
 T-VEC-00	T-VEC	P	L6	ANY	15.3	the committed vector file is current and its SHA-512 is the pin
 T-INT-08	T-INT	P	L5	LINUX	LC-5,OC-1	a real SIGINT to the command line while it reads: exit 130 and a marked result
 T-FB-13	T-FB	B	L4	ANY	FB-6,LM-1,LM-4	enumeration limits at their exact boundaries with synthetic listings
+T-XR-01	T-XR	P	L5	ANY	9.1,10,D-3,D-4,D-5,EP-6	the cross-repository example package: check against its recorded identity, complete, the manifest and both sidecars excluded
+T-XR-02	T-XR	P	L5	ANY	EP-4,EP-5,EP-7,D-6	the example package's identity sidecar as --expect-sums: admitted inside the scope as a declared sidecar, MATCH, source not authenticated
+T-XR-03	T-XR	P	L6	ANY	7,8,9.1,TU-4	the example package's tool-independent checks: canonical storage, the identity recomputed from the stored bytes, SHA512SUMS equal to the entries and the files
+T-XR-04	T-XR	N	L5	ANY	EP-6,D-3,D-5	negative controls on copies of the example package: changed file, undeclared file, edited manifest; an edited SHA512SUMS changes nothing
+T-XR-05	T-XR	P	L5	ANY	EP-4,EP-5,14	the release bundle record security/bundle.sha512 as the one-line sums file of a fingerprint
