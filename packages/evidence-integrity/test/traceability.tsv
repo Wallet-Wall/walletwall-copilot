@@ -182,6 +182,10 @@ T-LIM-01	T-LIM	B	L5	MANUAL	FP-2,LC-4	a file of exactly 2^32 bytes through the CL
 T-LIM-02	T-LIM	N	L5	ANY	FP-2,I-8,LM-1	a sparse file of 2^32 + 1 bytes, declared and as a FINGERPRINT target
 T-LIM-03	T-LIM	N	L2	ANY	CT-6,LM-2	declared totals above 2^36 and above 2^64
 T-LIM-04	T-LIM	B	L2	ANY	17,LM-1	the limits member of results
+T-LIM-05	T-LIM	B	L4	ANY	FP-2,LM-1	the fingerprint target's open handle at exactly the file limit: read, not refused
+T-LIM-06	T-LIM	B	L4	ANY	FP-2,LM-1,EX-4	the open handle one byte above the file limit after inspection at the limit: CHANGED_DURING_VERIFICATION, MODIFIED; no byte read; exit 3
+T-LIM-07	T-LIM	N	L4	ANY	FP-2,LM-1,EX-4	growth between inspection and opening is not read; above the limit at inspection stays REFUSED, LIMIT
+T-LIM-08	T-LIM	N	L4	ANY	FP-2,LM-1,LC-4	negative control: without the T6 limit check the oversized target is read; declared files unchanged (SIZE_MISMATCH)
 T-DEP-01	T-DEP	P	L6	ANY	DL-1,DL-10,DL-2,ID-10	the static closure of each layer
 T-DEP-02	T-DEP	N	L6	ANY	DL-1,DL-10	positive control: a planted forbidden import in L2 and in L4
 T-DEP-03	T-DEP	N	L6	ANY	DL-10,DL-2	positive control: a planted forbidden global in L2

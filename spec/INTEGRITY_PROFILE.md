@@ -349,8 +349,9 @@ Admission reads only the manifest text (AX-1); it performs no other file-system 
   (AX-12).
 - **D-6 Detached expected-digest files.** A file used as the expectation source (section 13) that lies inside the scope
   MUST be a declared sidecar; otherwise it is an EXTRA_FILE.
-- **D-7 Outputs.** Receipts MUST be written outside the scope (AX-13). A verifier never adds a file to the scope it is
-  verifying.
+- **D-7 Outputs.** Receipts MUST be written outside the scope (AX-13). AX-13 checks the receipt path at fixed points
+  before the receipt is created; while nothing rearranges the destination or the scope (RE-11), the verifier never adds
+  a file to the scope it is verifying. WWIP claims no atomic path-containment guarantee (AX-13 f).
 - **D-8 Directories.** Directories are not coverage entries. An empty directory in scope carries the notice
   EMPTY_DIRECTORY.
 
@@ -430,7 +431,12 @@ dependency and no platform-specific cryptographic implementation (ID-10).
   scope root's identity. If the identity of the parent or of any directory on that chain is unavailable, the parent
   cannot be shown to lie outside the scope, and the check fails closed. Any failure of (d) is OUTPUT_INSIDE_SCOPE. The
   identity test catches what a real-path test misses, such as a bind mount of the scope elsewhere. (e) Writing follows
-  RE-4. Checks (a) to (c) run in stage OUTPUT_PREFLIGHT, before any input is read; (d) runs in ACQUISITION.
+  RE-4. Checks (a) to (c) run in stage OUTPUT_PREFLIGHT, before any input is read; (d) runs in ACQUISITION. (f) Each
+  check holds for the paths as they were when it ran; the receipt is created later (RE-4). WWIP claims no atomic
+  path-containment guarantee: if the destination or the scope is rearranged between the checks and the creation (for
+  example a directory on the receipt path replaced by a link into the scope), the file may be created elsewhere,
+  including inside the scope. Exclusive creation still never replaces an existing entry, and the result the receipt
+  accompanies was assembled before the receipt step began (RE-11).
 
 ### 11.3 Names and their representation
 
@@ -784,8 +790,8 @@ Expectation admission classes, in check order:
   | T3 | the entry is a regular file | REFUSED, reason DIRECTORY or OTHER, with INPUT_WRONG_TYPE |
   | T4 | the identity is available (ID-2) | REFUSED, reason IDENTITY_UNAVAILABLE, with INPUT_IDENTITY_UNAVAILABLE |
   | T5 | the size is at most the file limit | REFUSED, reason LIMIT, with TARGET_TOO_LARGE; no byte is read |
-  | T6 | open and handle check, as S4 and S5, with the T1 identity | UNREADABLE with INPUT_UNREADABLE (S4 reasons); CHANGED_DURING_VERIFICATION, reason REPLACED |
-  | T7 | read as S7, with the handle's size in place of the declared size | CHANGED_DURING_VERIFICATION, reason BYTES_READ; UNREADABLE with INPUT_UNREADABLE (IO) |
+  | T6 | open and handle check, as S4 and S5, with the T1 identity; the size the open handle reports is at most the file limit | UNREADABLE with INPUT_UNREADABLE (S4 reasons); CHANGED_DURING_VERIFICATION, reason REPLACED; CHANGED_DURING_VERIFICATION, reason MODIFIED, when the handle reports more than the file limit (the target grew after T5; no byte is read) |
+  | T7 | read as S7, with the handle's size (at most the file limit, T6) in place of the declared size, so at most the file limit plus the one sentinel byte is read | CHANGED_DURING_VERIFICATION, reason BYTES_READ; UNREADABLE with INPUT_UNREADABLE (IO) |
   | T8 | stability, as S8 | CHANGED_DURING_VERIFICATION, reason MODIFIED or REPLACED |
   | T9 | compare with the expectation, when one was supplied (EP-6) | MISMATCH with EXPECTATION_MISMATCH |
   | -- | all passed | MATCH, or NOT_COMPARED without an expectation |
@@ -935,7 +941,8 @@ A receipt's **identity** is its L1 digest under the tag `walletwall.integrity/0.
   has. The guarantees assume that no other principal, and no other process of the same user, writes to that object or
   rearranges the destination directory while the verifier runs: such a party can write into the file, rename or link
   it, or replace the path, and WWIP claims no protection against privileged or same-authority file-system
-  modification. Consumers rely on RE-10, never on the state of a path.
+  modification. Consumers rely on RE-10, never on the state of a path. The outside-scope checks of AX-13 and D-7 rest
+  on the same assumption.
 
 ### 15.3 Conformance run 0.1 and the vector file
 
@@ -1384,7 +1391,7 @@ failure is reported on standard error with its code:
   | X05 | partial evaluation only (UNREADABLE, REFUSED_BY_LIMIT, CHANGED_DURING_VERIFICATION, SCOPE_DIRECTORY_UNREADABLE, EXCLUDED_PATH_UNREADABLE) | n/a | n/a | 3 | 3 | n/a |
   | X06 | partial evaluation and a definitive difference: the scope stays PARTIAL, `complete` false, and every indeterminate status, finding and count is kept | n/a | n/a | 1 | 1 | n/a |
   | X07 | the scope root changed during the run, with or without definitive, indeterminate or notice findings | n/a | n/a | 3 | 3 | n/a |
-  | X08 | the target changed while it was read (CHANGED_DURING_VERIFICATION) | 3 | 3 | n/a | n/a | n/a |
+  | X08 | the target changed after it was inspected or while it was read, including growth past the file limit between T5 and T6 (CHANGED_DURING_VERIFICATION) | 3 | 3 | n/a | n/a | n/a |
   | X09 | unsupported algorithm: an unknown digest member in a manifest entry (UNKNOWN_MEMBER) | n/a | n/a | 2 | 2 | n/a |
   | X10 | unsupported algorithm: an expected value of another length, for example a SHA-256 value, as an argument or in a sums file (EXPECTATION_MALFORMED, DIGEST_LENGTH) | n/a | 2 | n/a | 2 | n/a |
   | X11 | unsupported algorithm: an option that names another algorithm (UNKNOWN_OPTION) | 64 | 64 | 64 | 64 | 64 |
@@ -1448,7 +1455,7 @@ failure is reported on standard error with its code:
   | `pathBytes` | 240 | admission class C8 |
   | `pathSegments` | 16 | admission class C8 |
   | `segmentBytes` | 64 | admission class C8 |
-  | `fileBytes` | 4,294,967,296 (2^32), inclusive | S1 (declared), T5 (actual) |
+  | `fileBytes` | 4,294,967,296 (2^32), inclusive | S1 (declared), T5 (actual, from `lstat`), T6 (actual, from the open handle) |
   | `totalBytes` | 68,719,476,736 (2^36) of declared bytes, inclusive | PRECHECK, exact sum (TOTAL_LIMIT_EXCEEDED above it) |
   | `scopeEntries` | 100,000 entries below the root (files, directories, links and other entries; the root not counted) | ENUMERATION |
   | `scopeDepth` | 64 (the root is depth 0; an entry at depth 65 is refused) | ENUMERATION |

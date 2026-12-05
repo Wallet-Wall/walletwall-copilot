@@ -12,7 +12,10 @@ import { exitCodeFor } from "../src/core/outcome.ts";
 import type { ResultObject } from "../src/core/objects.ts";
 import { checkRun, fingerprintRun, type RunOutcome } from "../src/core/run.ts";
 import type { Expectation } from "../src/core/cli.ts";
-import { CHECKED_AT, PLATFORM, VERIFIER, drive, errno, faultyAdapter, fixture, manifestValue, sha512, withStats, writeManifest, type FaultPlan, type Fixture, type Tree } from "./support/harness.ts";
+import { CHECKED_AT, PLATFORM, VERIFIER, drive, errno, faultyAdapter, fixture, manifestValue, pathText, sha512, testBuild, withStats, writeManifest, type FaultPlan, type Fixture, type Tree } from "./support/harness.ts";
+import { LIMITS } from "../src/core/vocabulary.ts";
+import { createAdapterForTests, type Adapter, type FsOps } from "../src/node/fs-adapter.ts";
+import { pathToFileURL } from "node:url";
 import { assertCountInvariants } from "./support/assertions.ts";
 
 const fixtures: Fixture[] = [];
@@ -241,5 +244,92 @@ describe("T-XC fingerprint target exit consistency (EX-4 rows X08, X18, X30)", (
     writeFileSync(sums, `${sha512("abc")}  a.txt\n`);
     const aux = await run({ stats: (c, s) => (c.op === "handleStat" && c.path.endsWith("a.txt.sha512") && c.n === 1 ? withStats(s, { ctimeNs: s.ctimeNs + 5n }) : s) }, { source: "SUMS_FILE", path: sums });
     assert.deepEqual([aux.expectation.error!.code, aux.fingerprint!.status, exitCodeFor(aux.outcome, false)], ["INPUT_CHANGED_DURING_READ", "NOT_EVALUATED", 2]);
+  });
+});
+
+describe("T-LIM the fingerprint target's size through its open handle (FP-2 T5 to T7, LM-1)", () => {
+  const LIMIT = LIMITS.fileBytes;
+  const status = (r: ResultObject): [string, string | null, number] => [r.fingerprint!.status, r.fingerprint!.reason, exitCodeFor(r.outcome, false)];
+  async function fingerprintWith(adapter: Adapter, f: Fixture): Promise<ResultObject> {
+    const { outcome } = await drive(fingerprintRun({ target: join(f.root, "t.bin"), expectation: { source: "NONE" }, receipt: null, verifier: VERIFIER, platform: PLATFORM, checkedAt: CHECKED_AT }), { adapter });
+    return (outcome as Extract<RunOutcome, { kind: "RESULT" }>).result;
+  }
+  /** A real 3-byte target whose lstat (T1) and open handle (T6) report the given sizes, with its own identity. */
+  async function sized(lstatSize: bigint, handleSize: bigint): Promise<{ r: ResultObject; reads: number }> {
+    const f = fx({ "t.bin": "abc" });
+    const log: string[] = [];
+    const plan: FaultPlan = {
+      log,
+      stats: (c, s) => {
+        if (!c.path.endsWith("/t.bin")) return s;
+        if (c.op === "lstat") return withStats(s, { size: lstatSize });
+        if (c.op === "handleStat") return withStats(s, { size: handleSize });
+        return s;
+      },
+    };
+    const r = await fingerprintWith(faultyAdapter(plan), f);
+    return { r, reads: log.filter((l) => l.startsWith("read ")).length };
+  }
+
+  test("T-LIM-05 the open handle reports exactly the file limit: the target is read, not refused", async () => {
+    const { r, reads } = await sized(LIMIT, LIMIT);
+    assert.ok(reads > 0, "reading starts");
+    assert.notEqual(r.fingerprint!.status, "REFUSED");
+    assert.notEqual(r.fingerprint!.reason, "MODIFIED");
+  });
+  test("T-LIM-06 the open handle reports one byte above the file limit after inspection at the limit: CHANGED_DURING_VERIFICATION, MODIFIED; no byte is read; exit 3", async () => {
+    const { r, reads } = await sized(LIMIT, LIMIT + 1n);
+    assert.deepEqual([...status(r), reads, r.fingerprint!.descriptor], ["CHANGED_DURING_VERIFICATION", "MODIFIED", 3, 0, null]);
+  });
+  test("T-LIM-07 growth between inspection and opening (3 bytes at T1, above the limit at T6) is not read; one byte above the limit at inspection stays REFUSED, LIMIT", async () => {
+    const grew = await sized(3n, LIMIT + 1n);
+    assert.deepEqual([...status(grew.r), grew.reads], ["CHANGED_DURING_VERIFICATION", "MODIFIED", 3, 0]);
+    const above = await sized(LIMIT + 1n, LIMIT + 1n);
+    assert.deepEqual([...status(above.r), above.reads], ["REFUSED", "LIMIT", 2, 0]);
+  });
+  test("T-LIM-08 negative control: without the T6 limit check a target whose handle reports above the limit is read; declared files behave the same with and without it", async () => {
+    const fsAdapter = "packages/evidence-integrity/src/node/fs-adapter.ts";
+    const check = "      if (declared === null && before.size > LIMITS.fileBytes) return { kind: \"MODIFIED\", nlink };\n";
+    const build = testBuild([{ file: fsAdapter, from: check, to: "" }]);
+    try {
+      const without = (await import(pathToFileURL(join(build.dir, fsAdapter)).href)) as { createAdapterForTests: typeof createAdapterForTests };
+      /** One wrap for both constructions: lstat and the open handle of the file named `name` report the given sizes. */
+      const wrap = (name: string, lstatSize: bigint | null, handleSize: bigint, counter: { reads: number }) => (real: FsOps): FsOps => ({
+        ...real,
+        lstat: async (p) => (lstatSize !== null && pathText(p).endsWith(`/${name}`) ? withStats(await real.lstat(p), { size: lstatSize }) : real.lstat(p)),
+        openRead: async (p) => {
+          const h = await real.openRead(p);
+          if (!pathText(p).endsWith(`/${name}`)) return h;
+          return {
+            stat: async () => withStats(await h.stat(), { size: handleSize }),
+            read: (b, length, position) => {
+              counter.reads++;
+              return h.read(b, length, position);
+            },
+            close: () => h.close(),
+          };
+        },
+      });
+      const target = async (create: typeof createAdapterForTests): Promise<{ r: ResultObject; reads: number }> => {
+        const counter = { reads: 0 };
+        const r = await fingerprintWith(create(wrap("t.bin", LIMIT, LIMIT + 1n, counter)), fx({ "t.bin": "abc" }));
+        return { r, reads: counter.reads };
+      };
+      const shipped = await target(createAdapterForTests);
+      assert.deepEqual([...status(shipped.r), shipped.reads], ["CHANGED_DURING_VERIFICATION", "MODIFIED", 3, 0]);
+      const removed = await target(without.createAdapterForTests);
+      assert.ok(removed.reads > 0, "without the check the oversized target is read");
+      assert.notEqual(removed.r.fingerprint!.reason, "MODIFIED", "so T-LIM-06 would fail");
+      const declared = async (create: typeof createAdapterForTests): Promise<string> => {
+        const f = fx({ "a.txt": "abc" });
+        const manifestPath = writeManifest(join(f.out, "m.json"), manifestValue([{ path: "a.txt", content: "abc" }]));
+        const adapter = create(wrap("a.txt", null, LIMIT + 1n, { reads: 0 }));
+        const { outcome } = await drive(checkRun({ manifestPath, rootPath: f.root, expectation: { source: "NONE" }, receipt: null, verifier: VERIFIER, platform: PLATFORM, checkedAt: CHECKED_AT }), { adapter });
+        return (outcome as Extract<RunOutcome, { kind: "RESULT" }>).result.files![0]!.status;
+      };
+      assert.deepEqual([await declared(createAdapterForTests), await declared(without.createAdapterForTests)], ["SIZE_MISMATCH", "SIZE_MISMATCH"]);
+    } finally {
+      build.cleanup();
+    }
   });
 });

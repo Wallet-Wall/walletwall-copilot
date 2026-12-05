@@ -340,6 +340,10 @@ function adapterOver(ops: FsOps): Adapter {
       const nlink = before.nlink;
       const size = declared ?? before.size;
       if (declared !== null && before.size !== declared) return { kind: "SIZE_MISMATCH", nlink };
+      // T6 (FP-2): a target is read only while its open handle reports at most the file limit. T5 checked the lstat
+      // size; a handle reporting more means the target grew after T5, so it changed during verification and no byte
+      // is read. The read budget below therefore never exceeds the limit plus the one sentinel byte (S7, T7).
+      if (declared === null && before.size > LIMITS.fileBytes) return { kind: "MODIFIED", nlink };
       const h512 = createHash("sha512");
       const h256 = sha256 ? createHash("sha256") : null;
       const r = await boundedRead(handle, size + 1n, signal, (c) => {
