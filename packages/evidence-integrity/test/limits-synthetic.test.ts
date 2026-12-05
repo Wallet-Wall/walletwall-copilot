@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict";
-import { statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, test } from "node:test";
 import type { ResultObject } from "../src/core/objects.ts";
@@ -22,7 +22,8 @@ async function synthetic(listing: (dirRel: string) => string[] | undefined, isDi
   const f = fixture({ "a.txt": "a" });
   fixtures.push(f);
   const dev = statSync(f.root, { bigint: true }).dev;
-  const root = f.root.replaceAll("\\", "/");
+  // The adapter addresses entries from the root's native real path (long names, canonical case); compare against the same.
+  const root = realpathSync.native(f.root).replaceAll("\\", "/");
   const relOf = (c: FaultContext): string | null => {
     const p = c.path.replace(/^\/\/\?\//, "");
     if (p === root) return "";
