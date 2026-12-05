@@ -40,8 +40,8 @@ This compares the manifest's identity with the value you supply and checks every
 size and SHA-512 digest, with no undeclared file beside them (exit 0). Take the identity from a record you trust, not
 from the package: `--expect-sums MANIFEST.wwip.identity.txt` is admitted, but it only compares the package with itself.
 
-Standard tools reproduce two parts of that check without any WalletWall software (GNU coreutils shown; `shasum -a 512`
-gives the same digests):
+Standard tools give two separate checks without any WalletWall software (GNU coreutils shown; `shasum -a 512` gives the
+same digests):
 
 ```text
 cd conformance/wwip-interop/example-package
@@ -49,12 +49,18 @@ sha512sum -c SHA512SUMS
 { printf 'walletwall.integrity/0.1/manifest\000'; tr -d '\n' < MANIFEST.wwip.json; } | sha512sum
 ```
 
-The first command checks each file's L0 fingerprint (section 7) against `SHA512SUMS`. The second recomputes the manifest
-identity as section 8 defines it: the tag, one zero byte, the canonical text. That shortcut is valid only because the
-manifest is stored as its canonical text plus LF, and canonical JSON never contains a raw LF. Neither command checks
-that `SHA512SUMS` agrees with the manifest, that sizes match, or that no undeclared file is present; the verifier checks
-all three. Sidecar content is outside the manifest's coverage (section 10, D-5), so an edited `SHA512SUMS` fails
-`sha512sum -c` but does not change the verifier's result. None of these checks establishes who produced the package.
+The first command checks each file named in `SHA512SUMS` against the digest that list gives (L0 fingerprints, section
+7). It does not authenticate the list or establish completeness. Editing `SHA512SUMS` may make it fail, but failure is
+not guaranteed: a list with one line removed still passes. The second command recomputes the manifest identity as
+section 8 defines it: the tag, one zero byte, the canonical text. That shortcut is valid only because the manifest is
+stored as its canonical text plus LF, and canonical JSON never contains a raw LF.
+
+The verifier checks the declared files' paths, sizes and SHA-512 digests, and the scope's completeness: every declared
+file present, nothing undeclared. It does not verify the content of `SHA512SUMS` or its agreement with the manifest:
+sidecar content is outside the manifest's coverage (section 10, D-5), so an edited `SHA512SUMS` does not change the
+verifier's result. Comparing the sums list with the manifest's entries is a separate check, which
+`packages/evidence-integrity/test/interop-fixture.test.ts` makes for this package (T-XR-03). None of these checks
+establishes who produced the package.
 
 ## One-line sums files and this repository's release records
 
