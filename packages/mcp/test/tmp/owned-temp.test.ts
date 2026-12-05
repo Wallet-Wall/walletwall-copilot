@@ -239,17 +239,11 @@ describe("temp-cleanup regression: no code path deletes by pattern or touches th
 
   test("only the owned-temp helper calls mkdtemp, rm, rmdir or tmpdir", () => {
     const banned = /\b(mkdtemp(Sync)?|rmSync|rmdirSync|rmdir|tmpdir)\s*\(|\bfs\.(promises\.)?rm\s*\(|\bunlinkSync\s*\(/;
-    // The experimental WWIP verifier's file-system adapter is held to every rule here but one: when a second interrupt
-    // ends a run during a receipt write, it removes, synchronously, the one receipt file it created itself, after an
-    // identity check (spec/INTEGRITY_PROFILE.md LC-5 (c), RE-4). It never creates or deletes temporary paths.
-    const wwipAdapter = "packages/evidence-integrity/src/node/fs-adapter.ts";
-    const bannedForWwipAdapter = /\b(mkdtemp(Sync)?|rmSync|rmdirSync|rmdir|tmpdir)\s*\(|\bfs\.(promises\.)?rm\s*\(/;
-    assert.ok(files.some((f) => f.rel === wwipAdapter), "the WWIP adapter exemption names a file that exists");
     for (const f of files) {
       if (f.rel === helper || f.rel === self || f.rel === "plugin/server/walletwall-mcp.mjs") continue;
       if (!/\.(ts|mjs|cjs|js)$/.test(f.rel)) continue;
       const code = f.text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-      assert.ok(!(f.rel === wwipAdapter ? bannedForWwipAdapter : banned).test(code), `${f.rel} deletes or creates temp paths outside the owned-temp helper`);
+      assert.ok(!banned.test(code), `${f.rel} deletes or creates temp paths outside the owned-temp helper`);
     }
   });
 

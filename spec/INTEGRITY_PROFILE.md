@@ -673,10 +673,14 @@ dependency and no platform-specific cryptographic implementation (ID-10).
   own code, and its outputs are complete. The remaining work is bounded: CLASSIFICATION and ASSEMBLY are pure, and the
   receipt and the result are small.
   (c) A second request received while a first is being handled or deferred ends the process at once with exit 130. Its
-  standard output may then be incomplete and MUST NOT be used. If a receipt write had started and not finished, the
-  verifier attempts to remove the file it created, as RE-4 states; no removal is guaranteed (RE-8).
-  (d) Termination that the process cannot handle (an uncatchable signal, a crash, power loss) produces no result and
-  carries no guarantee.
+  standard output may then be incomplete and MUST NOT be used. The receipt step of RE-4 is one synchronous task that a
+  handled request cannot divide: a request takes effect before the step began (no receipt file was created) or after it
+  ended (the receipt is complete, or the step's residual is as RE-4 reports it). Handling a request performs no
+  file-system operation. A request that arrives during the bounded receipt step waits for the step to end; a file system
+  that never returns keeps the process waiting until it is ended as (d) describes.
+  (d) Termination that the process cannot handle (an uncatchable signal, a crash, an operating-system failure, power
+  loss) produces no result and carries no guarantee; if it interrupts the receipt step, a partial or empty file may
+  remain (RE-8).
 - **LC-6** Outcome. Severities rank INTERRUPTION, INPUT_UNAVAILABLE, REFUSAL, INVALIDATING, DEFINITIVE, INDETERMINATE,
   NOTICE, from highest to lowest. The outcome is determined by the highest-ranked severity among the result's findings:
   INTERRUPTION gives INTERRUPTED; INPUT_UNAVAILABLE gives NO_INPUT; REFUSAL gives REFUSED; INVALIDATING gives
@@ -877,15 +881,23 @@ A receipt's **identity** is its L1 digest under the tag `walletwall.integrity/0.
 - **RE-3** When a receipt was requested and the run is not eligible, no file is created, `receipt` in the result is
   `{ "status": "NOT_ELIGIBLE", "identity": null }`, and the exit code is not affected.
 - **RE-4** Writing. When the run is eligible, the receipt is built from the assembled result and serialized completely
-  before its file is created. The file is then created exclusively at the named path (never overwriting an existing
-  entry; POSIX mode 0600), written in full, synchronized with the platform's file-synchronization call, and closed. On
-  success `receipt` is `{ "status": "WRITTEN", "identity": <the receipt's L1 descriptor> }`; without a request it is
-  `{ "status": "NOT_REQUESTED", "identity": null }`. If exclusive creation fails, nothing was created and nothing is
-  removed. If any step fails after the file was created: `receipt` is `{ "status": "FAILED", "identity": null }`; the
-  verifier attempts to remove the file it created, and removes it only after an `lstat` of the path still reports the
-  identity of the file it created (it never removes an entry it did not create); the diagnostic RECEIPT_WRITE_FAILED is
-  written to standard error; and the exit code is 73 (EX-2). If the removal is not made or fails, the verifier also
-  writes the distinct diagnostic RECEIPT_CLEANUP_FAILED; the exit code stays 73.
+  before its file is created. The receipt step then runs as one synchronous task on one descriptor (LC-5 c): the file is
+  created exclusively at the named path (never overwriting or following an existing entry; POSIX mode 0600), written in
+  full, synchronized with the platform's file-synchronization call, and closed. On success `receipt` is
+  `{ "status": "WRITTEN", "identity": <the receipt's L1 descriptor> }`; without a request it is
+  `{ "status": "NOT_REQUESTED", "identity": null }`. Otherwise `receipt` is `{ "status": "FAILED", "identity": null }`,
+  the exit code is 73 (EX-2), and the diagnostic RECEIPT_WRITE_FAILED names the outcome and one residual:
+  (a) NONE: exclusive creation failed and nothing was created.
+  (b) INVALIDATED: writing or synchronizing failed after creation; while its descriptor was still open, the created file
+  was truncated to zero bytes through that descriptor, synchronized where the platform allowed, and closed.
+  (c) NOT_INVALIDATED: that truncation failed, so the file may hold part of the receipt. The distinct diagnostic
+  RECEIPT_CLEANUP_FAILED is also written.
+  (d) UNCERTAIN: closing failed after the write and the synchronization succeeded. Completion is uncertain, so the
+  status is FAILED, never WRITTEN; the descriptor is no longer trusted, so the file is not truncated and may hold the
+  complete receipt text. RECEIPT_CLEANUP_FAILED is also written.
+  The verifier never reopens, renames or deletes a receipt path, and acts on no file-system object other than the one
+  its exclusive creation returned. A completed receipt (closed after a successful write and synchronization) is never
+  truncated. Invalidation exists so that no incomplete receipt looks valid (RE-10), not so that no file remains.
 - **RE-5** A receipt never contains the result's `receipt` member or its `findings`. Opting in adds `files` and
   `checkedAt` only. Even with every default, a receipt identifies which manifest or file was checked (its subject
   identity), the verifier's name and version, and the coverage counts; a receipt for a single file always contains that
@@ -901,14 +913,29 @@ A receipt's **identity** is its L1 digest under the tag `walletwall.integrity/0.
   have no subject.
 - **RE-8** Residual files and durability. Only a result that reports receipt status WRITTEN identifies a receipt, and
   only a file that holds exactly that receipt (its JCS-WW text and one LF, whose L1 identity is the result's receipt
-  identity) is that receipt. A file left at a
-  receipt path by a run that reported FAILED, by a run that ended with exit 130 or 70, or by a process that was
-  terminated, crashed or lost power, may be partial and MUST NOT be treated as a receipt. Removal after a failure is
-  attempted, not guaranteed: it cannot happen after process termination, power loss or a file-system failure. WWIP makes
-  no durability claim beyond what the platform's file-synchronization and close operations provide on the file system
-  in use.
+  identity) is that receipt (RE-10). A file left at a receipt path by a run that reported FAILED, by a run that ended
+  with exit 130 or 70, or by a process that was terminated, crashed or lost power MUST NOT be treated as a receipt: it
+  may be empty (invalidated), partial, or complete but never acknowledged. A zero-byte receipt file is invalid evidence.
+  Invalidation is attempted, not guaranteed: it can fail (RECEIPT_CLEANUP_FAILED), and it cannot happen after process
+  termination, an operating-system failure or power loss. WWIP makes no durability claim beyond what the platform's
+  file-synchronization and close operations provide on the file system in use. A user may delete a residual file by
+  hand once no result reporting WRITTEN names it; the verifier never deletes a file.
 - **RE-9** A receipt is never an input. An existing receipt file may be declared in a manifest and hashed like any other
   payload content; WWIP 0.1 never reads, parses or interprets a file as a receipt (AX-1), and no command takes one.
+- **RE-10** Consumer validation. A consumer accepts a receipt file only when it holds the receipt identity that a WRITTEN
+  result reported (or that a party it trusts kept) and the file's bytes (a) are not empty, (b) decode as UTF-8 text and
+  parse as JSON under the strict rules of section 3.1, with nesting at most 16, (c) form an object that conforms to the
+  closed receipt schema of section 15.2, (d) are exactly that object's JCS-WW text followed by one LF, and (e) give that
+  L1 identity under the receipt tag. A zero-byte file fails (a); a partial file fails (b) or a later step; a malformed,
+  non-canonical or altered file fails (b), (c), (d) or (e). Every file that fails is invalid evidence.
+- **RE-11** File-system trust assumptions for receipts. The receipt guarantees concern the file object that the
+  verifier's exclusive creation returned: creation never follows or replaces an existing entry, and invalidation acts
+  through that object's descriptor only, so a later substitution of the path, of a parent directory or of a link
+  redirects no operation of the verifier. A hard link to the object shares it, so invalidation empties every name it
+  has. The guarantees assume that no other principal, and no other process of the same user, writes to that object or
+  rearranges the destination directory while the verifier runs: such a party can write into the file, rename or link
+  it, or replace the path, and WWIP claims no protection against privileged or same-authority file-system
+  modification. Consumers rely on RE-10, never on the state of a path.
 
 ### 15.3 Conformance run 0.1 and the vector file
 
@@ -1070,8 +1097,9 @@ and roles are listed is normative: results are sorted by it (OS-3).
 - Receipt statuses: NOT_REQUESTED, NOT_ELIGIBLE, WRITTEN, FAILED.
 - Error classes: C0, C1, C2, C3, C3a, C4, C5, C6, C7, C8, C9 (manifest); E0, E1, E2, E3, E4 (expectation).
 - Operational diagnostics on standard error (never findings): INTERNAL_ERROR (exit 70), RECEIPT_WRITE_FAILED (exit 73;
-  the result's receipt status is FAILED), RECEIPT_CLEANUP_FAILED (beside RECEIPT_WRITE_FAILED; exit 73),
-  STDOUT_WRITE_FAILED (exit 73), and the usage codes of section 16.1 (exit 64).
+  the result's receipt status is FAILED; it names the outcome and the residual: NONE, INVALIDATED, NOT_INVALIDATED or
+  UNCERTAIN, RE-4), RECEIPT_CLEANUP_FAILED (beside RECEIPT_WRITE_FAILED when the residual is NOT_INVALIDATED or
+  UNCERTAIN; exit 73), STDOUT_WRITE_FAILED (exit 73), and the usage codes of section 16.1 (exit 64).
 
 **Per-file primary statuses** (`check`; LC-4):
 
@@ -1513,7 +1541,7 @@ Security invariants (each pinned by a test in the reference implementation):
 | I-22 | Every WWIP object is ASCII-only (TU-3) |
 | I-23 | A definitive difference is never reported as merely indeterminate, and an indeterminate check never as definitive: the outcome follows LC-6 |
 | I-24 | Every declared file and every declared exclusion has exactly one status in every result in which EVALUATION started, and the invariants of CT-2 and CT-3 hold |
-| I-25 | Receipts are produced only for eligible runs (RE-2); after a failed write the verifier reports FAILED, returns no identity and attempts removal of only the file it created (RE-4); a residual file is never a receipt (RE-8) |
+| I-25 | Receipts are produced only for eligible runs (RE-2); a receipt is reported WRITTEN only after it was written, synchronized and closed; otherwise the verifier reports FAILED, returns no identity, never reopens, renames or deletes a path, and invalidates only the file it created, through that file's descriptor (RE-4); a residual file is never a receipt, and an incomplete one fails consumer validation (RE-8, RE-10) |
 | I-26 | No schema member states an experimental, pre-release, audit, certification or maturity status |
 | I-27 | Verification refuses, rather than proceeds, when a required identity is unavailable (ID-2), and an unavailable identity never satisfies an identity comparison (ID-1) |
 | I-28 | No traversal crosses a link, a junction, an entry the platform reports as a link, or a device boundary (FB-4, FB-5) |

@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, describe, test } from "node:test";
 import type { ResultObject } from "../src/core/objects.ts";
@@ -329,7 +329,7 @@ describe("T-EXIT and T-EXC the exit-code matrix (EX-1 to EX-6)", () => {
   test("T-EXIT-02 X16 and X26: a mis-pinned vector file (2) and a failed receipt write (73), in test builds", () => {
     const { f, manifest } = scenario();
     const pin = testBuild([], { "conformance/wwip-vectors-0.1.json": "not json at all\n" });
-    const write = testBuild([{ file: "packages/evidence-integrity/src/node/fs-adapter.ts", from: "      await handle.writeAll(bytes);", to: "      await handle.writeAll(bytes);\n      throw new Error(\"injected write failure\");" }]);
+    const write = testBuild([{ file: "packages/evidence-integrity/src/node/fs-adapter.ts", from: "      file.writeAll(bytes);", to: "      file.writeAll(bytes);\n      throw new Error(\"injected write failure\");" }]);
     try {
       const v = runBuild(pin.cli, ["vectors", "--json"]);
       assert.equal(v.code, 2);
@@ -338,7 +338,8 @@ describe("T-EXIT and T-EXC the exit-code matrix (EX-1 to EX-6)", () => {
       const receipt = join(f.out, "r.json");
       const w = runBuild(write.cli, ["check", "--manifest", manifest, "--root", f.root, "--json", "--receipt", receipt]);
       assert.equal(w.code, 73);
-      assert.match(w.stderr, /RECEIPT_WRITE_FAILED outcome=SUCCESS/);
+      assert.match(w.stderr, /RECEIPT_WRITE_FAILED outcome=SUCCESS residual=INVALIDATED\n/);
+      assert.equal(statSync(receipt).size, 0, "the created file was invalidated, not removed");
       assert.equal((JSON.parse(w.stdout) as ResultObject).receipt.status, "FAILED");
       assert.equal((JSON.parse(w.stdout) as ResultObject).outcome, "SUCCESS", "EX-6: the outcome is kept when 73 replaces the code");
     } finally {

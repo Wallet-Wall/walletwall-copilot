@@ -129,6 +129,16 @@ export function networkViolations(text: (r: string) => string = read): string[] 
 
 const planted = (file: string, extra: string): ((r: string) => string) => (r) => (r === file ? `${extra}\n${read(r)}` : read(r));
 
+/**
+ * RE-4: nothing from L2 to L5 deletes, renames or links a file, or writes, truncates or changes one by path. The only
+ * path-taking receipt operation is the exclusive creation; every later one takes the descriptor it returned.
+ */
+const PATH_MUTATIONS = /\b(?:fs|fsp|promises)\.(?:unlink|unlinkSync|rm|rmSync|rmdir|rmdirSync|rename|renameSync|link|linkSync|symlink|symlinkSync|truncate|truncateSync|writeFile|writeFileSync|appendFile|appendFileSync|copyFile|copyFileSync|cp|cpSync|chmod|chmodSync|chown|chownSync|utimes|utimesSync|mkdir|mkdirSync|mkdtemp|mkdtempSync)\s*\(/;
+const NAMED_MUTATION_IMPORT = /\bimport\s*\{[^}]*\b(?:unlink|rm|rmdir|rename|link|symlink|truncate|writeFile|appendFile|copyFile|cp|chmod|chown|utimes|mkdir|mkdtemp)(?:Sync)?\b[^}]*\}\s*from\s*["'](?:node:)?fs(?:\/promises)?["']/;
+export function pathMutationViolations(text: (r: string) => string = read): string[] {
+  return [...CORE, L3, L4, L5].filter((f) => PATH_MUTATIONS.test(codeOnly(text(f))) || NAMED_MUTATION_IMPORT.test(text(f)));
+}
+
 describe("T-DEP layering and dependencies (DL-1 to DL-10)", () => {
   test("T-DEP-01 the static closure of each layer equals its allow-list", () => {
     for (const name of ["L2", "L3", "L4", "L5"] as const) assert.deepEqual(layerViolations(name), [], name);
@@ -202,6 +212,17 @@ describe("T-DEP layering and dependencies (DL-1 to DL-10)", () => {
     const py = read("conformance/wwip-python/confirm.py");
     const modules = [...py.matchAll(/^\s*(?:import|from)\s+([A-Za-z_][\w.]*)/gm)].map((m) => m[1]!.split(".")[0]!);
     for (const m of modules) assert.ok(["hashlib", "json", "os", "re", "sys", "__future__"].includes(m), `confirmer imports ${m}`);
+  });
+  test("T-DEP-09 RE-4: nothing in L2 to L5 deletes, renames, links, or writes or truncates a file by path; the exclusive creation is the only path-taking receipt operation; positive controls", () => {
+    assert.deepEqual(pathMutationViolations(), []);
+    const l4 = read(L4);
+    assert.equal((codeOnly(l4).match(/\bfs\.openSync\s*\(/g) ?? []).length, 1, "one path-taking receipt operation");
+    assert.match(l4, /fs\.openSync\(asPath\(p\), CREATE_FLAGS, 0o600\)/);
+    assert.match(l4, /fs\.ftruncateSync\(fd, 0\)/);
+    for (const plant of ["void fsp.unlink(x);", "fs.renameSync(a, b);", "fs.truncateSync(p, 0);", "void fs.promises.rename(a, b);", 'import { unlinkSync } from "node:fs";']) {
+      assert.ok(pathMutationViolations(planted(L4, plant)).includes(L4), plant);
+    }
+    assert.ok(pathMutationViolations(planted(L5, "fs.writeFileSync(p, x);")).includes(L5));
   });
 });
 

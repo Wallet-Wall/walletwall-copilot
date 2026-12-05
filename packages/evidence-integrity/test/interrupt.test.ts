@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, truncateSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, test } from "node:test";
 import { VECTOR_FILE_SHA512 } from "../src/core/constants.ts";
@@ -16,6 +16,7 @@ import type { Effect } from "../src/core/observations.ts";
 import { exitCodeFor } from "../src/core/outcome.ts";
 import { checkRun, fingerprintRun, vectorsRun, type RunOutcome } from "../src/core/run.ts";
 import { ESTABLISHES } from "../src/core/vocabulary.ts";
+import { createProductionAdapter } from "../src/node/fs-adapter.ts";
 import { CHECKED_AT, CLI, PLATFORM, ROOT, VERIFIER, WINDOWS, drive, errno, faultyAdapter, fixture, manifestValue, sha512, writeManifest, type DriveOptions, type FaultPlan, type Fixture, type Tree } from "./support/harness.ts";
 import { assertCountInvariants } from "./support/assertions.ts";
 import { validateRun } from "./support/schema.ts";
@@ -90,22 +91,30 @@ describe("T-INT interruption (LC-5)", () => {
     const r = (outcome as Extract<RunOutcome, { kind: "RESULT" }>).result;
     assert.deepEqual([r.fingerprint!.status, r.fingerprint!.descriptor, r.assurance.case, exitCodeFor(r.outcome, false)], ["NOT_CHECKED", null, "FP_INTERRUPTED", 130]);
   });
-  test("T-INT-07 a second request while the first is deferred, during the receipt write: no partially written receipt file remains", async () => {
+  test("T-INT-07 a second request during the receipt step: the step is one synchronous task, so a request is handled before it began or after it ended, never on a half-written receipt; the handler performs no file-system operation", async () => {
     const f = fx({ "a.txt": "a" });
-    const receipt = join(f.out, "r.json");
-    let adapterRef: ReturnType<typeof faultyAdapter> | null = null;
-    const adapter = faultyAdapter({
-      before: (c) => {
-        if (c.op === "writeAll") {
-          writeFileSync(receipt, "{\"partial\":");
-          adapterRef!.abandonReceiptSync();
-        }
-      },
-      fail: (c) => (c.op === "writeAll" ? errno("EINTR") : null),
-    });
-    adapterRef = adapter;
-    await drive(checkRun({ manifestPath: writeManifest(join(f.out, "m.json"), manifestValue([D("a.txt", "a")])), rootPath: f.root, expectation: { source: "NONE" }, receipt: { path: receipt, files: false, time: false }, verifier: VERIFIER, platform: PLATFORM, checkedAt: CHECKED_AT }), { adapter });
-    assert.equal(existsSync(receipt), false);
+    const bytes = Buffer.from(`{"receipt":"${"x".repeat(4096)}"}\n`);
+    const writeEffect = (path: string): Extract<Effect, { op: "WRITE_RECEIPT" }> => ({ op: "WRITE_RECEIPT", layer: "fs", path, bytes, interruptible: false, stage: "RECEIPT" });
+    const cases = [
+      ["completed", createProductionAdapter(), bytes.length],
+      ["failed and invalidated", faultyAdapter({ fail: (c) => (c.op === "sync" && c.n === 0 ? errno("EIO") : null) }), 0],
+    ] as const;
+    for (const [name, adapter, size] of cases) {
+      const receipt = join(f.out, `${name.replaceAll(" ", "-")}.json`);
+      const seen: (number | null)[] = [];
+      // A task queued before the step, as a signal callback would be, runs only after the step has ended.
+      setImmediate(() => seen.push(existsSync(receipt) ? statSync(receipt).size : null));
+      const pending = adapter.perform(writeEffect(receipt), { aborted: false });
+      seen.push(existsSync(receipt) ? statSync(receipt).size : null);
+      await pending;
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.deepEqual(seen, [size, size], name);
+    }
+    const source = readFileSync(join(ROOT, "scripts", "evidence-verify.ts"), "utf8");
+    const start = source.indexOf("function onSignal(): void {");
+    const body = source.slice(start, source.indexOf("\n}\n", start)).split("\n").slice(1).map((l) => l.trim());
+    assert.deepEqual(body, ["requests++;", "if (requests >= 2) process.exit(130);", "if (!deferred) controller.abort();"]);
+    assert.deepEqual(Object.keys(createProductionAdapter()), ["perform"], "the adapter offers no hook a handler could call");
   });
   test("T-INT-08 a real SIGINT to the command line while it reads a large file: exit 130 and a marked result on standard output (Linux)", { skip: WINDOWS && "a child process on Windows cannot receive a catchable interrupt" }, async () => {
     const f = fx({ "a.txt": "a" });

@@ -139,7 +139,7 @@ T-INT-02	T-INT	P	L5	ANY	CT-1,LC-5	an interrupt during enumeration
 T-INT-03	T-INT	N	L5	ANY	LC-5,RE-3	an interrupt with a receipt requested
 T-INT-04	T-INT	C	L5	ANY	LC-5	an interrupt after a definitive difference
 T-INT-05	T-INT	P	L5	ANY	LC-5	one interrupt request after evaluation has completed (deferred)
-T-INT-07	T-INT	N	L5	ANY	LC-5	a second interrupt request while the first is deferred, during the receipt write
+T-INT-07	T-INT	N	L5	ANY	LC-5,RE-4	a second request during the receipt step: handled before or after the synchronous step, never on a half-written receipt; the handler performs no file-system operation
 T-INT-06	T-INT	P	L5	ANY	FP-2,LC-5	FINGERPRINT interrupted while reading
 T-OUT-01	T-OUT	P	L2	ANY	LC-6	the outcome function over every subset of the seven severities
 T-OUT-02	T-OUT	C	L2	ANY	LC-6	INVALIDATING with DEFINITIVE
@@ -154,8 +154,8 @@ T-AS-06	T-AS	N	L2	ANY	AS-3,AS-4,I-29,R-0	FP_DIGEST_ONLY and CM_COMPLETE_UNANCHOR
 T-AS-07	T-AS	P	L2	ANY	AS-1,AS-7,AS-8	every receipt against its result
 T-RCP-01	T-RCP	P	L5	ANY	OS-2,RE-1,RE-2,RE-4	eligible runs (SUCCESS, NEGATIVE, INDETERMINATE with a subject)
 T-RCP-02	T-RCP	N	L5	ANY	I-25,RE-2,RE-3	not eligible: REFUSED, NO_INPUT, INTERRUPTED, FINGERPRINT without a digest
-T-RCP-03	T-RCP	N	L4	ANY	AX-13,I-25,RE-4	fault injection: the write fails after creation
-T-RCP-04	T-RCP	N	L4	ANY	I-18,RE-4	fault injection: a file appears at the path before creation
+T-RCP-03	T-RCP	N	L4	ANY	AX-13,I-25,RE-4	fault injection: the write or the synchronization fails after creation: the created file is invalidated to zero bytes, not removed
+T-RCP-04	T-RCP	N	L4	ANY	I-18,RE-4	fault injection: a file appears at the path before creation: nothing created, overwritten or invalidated
 T-RCP-05	T-RCP	P	L5	ANY	15.2,15.4-limitations,RE-1,RE-5	defaults, --receipt-files and --receipt-time
 T-RCP-06	T-RCP	P	L5	ANY	RE-6	two runs without time
 T-RCP-07	T-RCP	N	L6	ANY	OS-6,RE-5	scan every receipt
@@ -190,6 +190,7 @@ T-DEP-05	T-DEP	P	L6	ANY	DL-4	package entry points and the CLI evaluation entry
 T-DEP-06	T-DEP	P	L6	ANY	DL-3,DL-6,I-5,TU-6	evidence-integrity sources
 T-DEP-07	T-DEP	P	L6	ANY	DL-7	main.ts and server.ts closures; npm run verify
 T-DEP-08	T-DEP	P	L6	ANY	DL-8,DL-9,ID-10	shared primitives, package.json dependencies and package-lock.json
+T-DEP-09	T-DEP	N	L4	ANY	RE-4,I-25	no deletion, rename, link or path-based write or truncation in L2 to L5; the exclusive creation is the only path-taking receipt operation
 T-NET-01	T-NET	P	L6	ANY	I-7	static scan of L2 to L5 for net, http, https, tls, dns, undici, fetch and WebSocket
 T-NET-02	T-NET	P	L6	ANY	I-7	the CLI under the repository's runtime network guard
 T-VEC-01	T-VEC	P	L5	ANY	15.3,15.3-V0-V5	the vectors command on the pinned file
@@ -223,10 +224,16 @@ T-IDN-03	T-IDN	N	L4	ANY	FB-1,ID-2	the scope root's identity unavailable: INPUT_I
 T-XC-01	T-XC	C	L4	ANY	EX-4,FP-2	target changed (3) versus target refused (2) versus auxiliary input changed (2)
 T-SEP-01	T-SEP	P	L5	ANY	EP-6,EP-10,15.1	manifest identity mismatch: ADMITTED, identity kept, errors null, comparison MISMATCH
 T-SEP-02	T-SEP	N	L5	ANY	EP-10,15.1	expectation admission errors only in expectation.error; comparison NOT_COMPARED
-T-CLN-01	T-CLN	N	L4	ANY	RE-4,RE-8,I-25	failed write and failed cleanup: FAILED, no identity, residual file, RECEIPT_CLEANUP_FAILED
-T-CLN-02	T-CLN	N	L4	ANY	RE-4,I-25	cleanup never removes an entry the verifier did not create
+T-CLN-01	T-CLN	N	L4	ANY	RE-4,RE-8,I-25	failed synchronization and failed invalidation: FAILED, no identity, residual NOT_INVALIDATED, exit 73
+T-CLN-02	T-CLN	N	L4	ANY	RE-4,RE-11,I-25	invalidation acts only on the created object: a file substituted at the path is untouched; only descriptor operations after creation
 T-CLN-03	T-CLN	N	L5	ANY	AX-13,RE-4	a receipt path whose parent is missing is a usage error before any input is read
 T-CLN-04	T-CLN	P	L5	ANY	RE-9,AX-1	an existing receipt is hashed as ordinary payload content and never interpreted
+T-CLN-05	T-CLN	N	L4	ANY	RE-4,RE-11	invalidation is not redirected by a substituted parent directory or link
+T-CLN-06	T-CLN	N	L4	ANY	RE-4,RE-8	closing fails after the write and the synchronization: residual UNCERTAIN, not truncated, never WRITTEN
+T-CLN-07	T-CLN	P	L4	ANY	RE-4,RE-10,I-25	a completed receipt: create, write, synchronize and close only; never truncated; accepted by consumer validation
+T-CLN-08	T-CLN	N	L3	ANY	RE-8,RE-10	consumer validation rejects zero-byte, partial, malformed and altered receipts and a wrong identity
+T-CLN-09	T-CLN	N	L4	ANY	RE-4,RE-10,RE-11	negative controls: a path-based invalidation, a truncation after completion and a lax consumer check are caught
+T-CLN-10	T-CLN	N	L5	ANY	RE-4,15.4	the command line names the residual; RECEIPT_CLEANUP_FAILED for NOT_INVALIDATED and UNCERTAIN (test builds)
 T-VEC-00	T-VEC	P	L6	ANY	15.3	the committed vector file is current and its SHA-512 is the pin
 T-INT-08	T-INT	P	L5	LINUX	LC-5,OC-1	a real SIGINT to the command line while it reads: exit 130 and a marked result
 T-FB-13	T-FB	B	L4	ANY	FB-6,LM-1,LM-4	enumeration limits at their exact boundaries with synthetic listings

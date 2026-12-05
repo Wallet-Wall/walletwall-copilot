@@ -95,7 +95,14 @@ export type TargetObservation =
   | { readonly kind: "READ"; readonly sha512: string; readonly nlink: bigint }
   | Interrupted;
 
-export type ReceiptWrite = { readonly kind: "WRITTEN" } | { readonly kind: "FAILED"; readonly created: boolean; readonly removed: boolean };
+/**
+ * RE-4: what a failed receipt step left at the receipt path. NONE: nothing was created. INVALIDATED: the created file
+ * was truncated to zero bytes through its creating descriptor. NOT_INVALIDATED: that truncation failed, so the file
+ * may hold part of the receipt. UNCERTAIN: the receipt was written and synchronized but closing failed, so completion
+ * is uncertain and the file was not truncated. No residual is ever a receipt (RE-8).
+ */
+export type ReceiptResidual = "NONE" | "INVALIDATED" | "NOT_INVALIDATED" | "UNCERTAIN";
+export type ReceiptWrite = { readonly kind: "WRITTEN" } | { readonly kind: "FAILED"; readonly residual: ReceiptResidual };
 
 export interface Interrupted {
   readonly kind: "INTERRUPTED";

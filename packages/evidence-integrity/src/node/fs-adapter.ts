@@ -2,7 +2,9 @@
  * L4, the internal file-system adapter (DL-4): every file-system operation of the offline verifier. It performs the
  * auxiliary-read procedure (AX-2 to AX-7), root acquisition and stability (FB-1 to FB-3), the canonical traversal with
  * its limits (FB-4 to FB-7), the per-file steps S4 to S8, the target steps T1 to T8, the receipt-path checks (AX-13) and
- * the receipt write (RE-4). It observes and reports; the pure core decides.
+ * the receipt step (RE-4: exclusive creation, write, synchronization and close on one descriptor; after a failure,
+ * invalidation through that same descriptor; no path is ever reopened, renamed or deleted). It observes and reports;
+ * the pure core decides.
  *
  * Names are handled as bytes (NP-1): directory listings use buffer encoding and every entry is addressed by the root's
  * real path joined with its name bytes; on Windows such paths are namespaced (\\?\) so no Win32 normalization applies.
@@ -14,7 +16,7 @@
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { identityAvailable, identityEqual, type Effect, type EntryRecord, type EnumerationResult, type FileObservation, type Identity, type InputRead, type Observation, type OutsideScopeCheck, type ReceiptPathInspection, type ReceiptWrite, type RootAcquisition, type RootRef, type RootStability, type SelfRead, type TargetObservation } from "../core/observations.ts";
+import { identityAvailable, identityEqual, type Effect, type EntryRecord, type EnumerationResult, type FileObservation, type Identity, type InputRead, type Observation, type OutsideScopeCheck, type ReceiptPathInspection, type ReceiptResidual, type ReceiptWrite, type RootAcquisition, type RootRef, type RootStability, type SelfRead, type TargetObservation } from "../core/observations.ts";
 import { LIMITS, type AccessReason } from "../core/vocabulary.ts";
 
 /** The stat fields the adapter uses, as exact integers. */
@@ -32,12 +34,24 @@ export interface Stats {
 
 export type PathArg = string | Uint8Array;
 
+/** A read-only handle (auxiliary reads, scope files, fingerprint targets). */
 export interface Handle {
   stat(): Promise<Stats>;
   read(buffer: Uint8Array, length: number, position: number): Promise<number>;
-  writeAll(bytes: Uint8Array): Promise<void>;
-  sync(): Promise<void>;
   close(): Promise<void>;
+}
+
+/**
+ * The receipt file this invocation created exclusively (RE-4). Every operation acts on the descriptor the exclusive
+ * creation returned; nothing here reopens, renames or deletes a path. The operations are synchronous, so the receipt
+ * step runs as one task that no handled interrupt request can divide (LC-5 c).
+ */
+export interface ReceiptFile {
+  writeAll(bytes: Uint8Array): void;
+  sync(): void;
+  /** Invalidation (RE-4): truncate the created file to zero bytes. */
+  truncate(): void;
+  close(): void;
 }
 
 /** The primitive operations every adapter method is built on. Tests substitute them to inject faults. */
@@ -47,12 +61,10 @@ export interface FsOps {
   stat(p: PathArg): Promise<Stats>;
   realpath(p: PathArg): Promise<Uint8Array>;
   openRead(p: PathArg): Promise<Handle>;
-  createExclusive(p: PathArg): Promise<Handle>;
+  /** Exclusive creation (never following or replacing an existing entry; POSIX mode 0600). */
+  createExclusiveSync(p: PathArg): ReceiptFile;
   /** At most `max` + 1 names of a directory, as bytes, in the order the system lists them. */
   readNames(p: PathArg, max: number): Promise<Uint8Array[]>;
-  unlink(p: PathArg): Promise<void>;
-  lstatSync(p: PathArg): Stats;
-  unlinkSync(p: PathArg): void;
 }
 
 export interface SignalLike {
@@ -61,8 +73,6 @@ export interface SignalLike {
 
 export interface Adapter {
   perform(effect: Extract<Effect, { layer: "fs" }>, signal: SignalLike): Promise<Observation>;
-  /** LC-5 (c): a second interrupt during a receipt write; removes only the file this adapter created. */
-  abandonReceiptSync(): void;
 }
 
 const errnoCode = (e: unknown): string | undefined => (e !== null && typeof e === "object" && "code" in e && typeof e.code === "string" ? e.code : undefined);
@@ -136,8 +146,6 @@ async function closeQuietly(h: Handle): Promise<void> {
 }
 
 function adapterOver(ops: FsOps): Adapter {
-  let receiptInProgress: { path: PathArg; identity: Identity | null } | null = null;
-
   /** AX-4 to AX-7 on an entry whose identity and size are known (`expected`). */
   async function readKnown(p: PathArg, expected: { identity: Identity; size: bigint } | null, limit: bigint, signal: SignalLike):
     Promise<{ kind: "READ"; bytes: Uint8Array; sha512: string } | { kind: "OPEN_FAILED"; reason: AccessReason } | { kind: "CHANGED" } | { kind: "IO" } | { kind: "INTERRUPTED" }> {
@@ -420,44 +428,50 @@ function adapterOver(ops: FsOps): Adapter {
     }
   }
 
-  async function writeReceipt(p: string, bytes: Uint8Array): Promise<ReceiptWrite> {
-    let handle: Handle;
+  /**
+   * RE-4, one synchronous step on one descriptor: no handled interrupt request can divide it (LC-5 c). WRITTEN only when
+   * the write, the synchronization and the close all succeeded. After a failed write or synchronization the created
+   * file is invalidated, truncated to zero bytes through the same descriptor while it is still open, then closed. After
+   * a failed close the descriptor is no longer trusted: nothing more is done and completion is reported as uncertain.
+   * No path is ever reopened, renamed or deleted, and a completed receipt is never truncated.
+   */
+  function writeReceipt(p: string, bytes: Uint8Array): ReceiptWrite {
+    let file: ReceiptFile;
     try {
-      handle = await ops.createExclusive(p);
+      file = ops.createExclusiveSync(p);
     } catch {
-      return { kind: "FAILED", created: false, removed: false };
+      return { kind: "FAILED", residual: "NONE" };
     }
-    let created: Identity | null;
     try {
-      created = idOf(await handle.stat());
+      file.writeAll(bytes);
+      file.sync();
     } catch {
-      created = null;
+      let residual: ReceiptResidual = "INVALIDATED";
+      try {
+        file.truncate();
+      } catch {
+        residual = "NOT_INVALIDATED";
+      }
+      if (residual === "INVALIDATED") {
+        try {
+          file.sync();
+        } catch {
+          // Best effort: no durability is claimed beyond the platform's operations (RE-8).
+        }
+      }
+      try {
+        file.close();
+      } catch {
+        // The residual was decided above; a failed close changes nothing that can still be done safely.
+      }
+      return { kind: "FAILED", residual };
     }
-    receiptInProgress = { path: p, identity: created };
     try {
-      await handle.writeAll(bytes);
-      await handle.sync();
-      await handle.close();
-      receiptInProgress = null;
-      return { kind: "WRITTEN" };
+      file.close();
     } catch {
-      await closeQuietly(handle);
-      const removed = await removeOwn(p, created);
-      receiptInProgress = null;
-      return { kind: "FAILED", created: true, removed };
+      return { kind: "FAILED", residual: "UNCERTAIN" };
     }
-  }
-
-  /** RE-4: remove the path only while it still names the file this adapter created. */
-  async function removeOwn(p: PathArg, created: Identity | null): Promise<boolean> {
-    try {
-      const st = await ops.lstat(p);
-      if (!identityEqual(idOf(st), created)) return false;
-      await ops.unlink(p);
-      return true;
-    } catch {
-      return false;
-    }
+    return { kind: "WRITTEN" };
   }
 
   return {
@@ -485,16 +499,6 @@ function adapterOver(ops: FsOps): Adapter {
           return writeReceipt(effect.path, effect.bytes);
       }
     },
-    abandonReceiptSync() {
-      const r = receiptInProgress;
-      if (r === null) return;
-      try {
-        const st = ops.lstatSync(r.path);
-        if (identityEqual(idOf(st), r.identity)) ops.unlinkSync(r.path);
-      } catch {
-        // No removal is guaranteed (RE-8).
-      }
-    },
   };
 }
 
@@ -506,12 +510,20 @@ function nodeHandle(h: fs.promises.FileHandle): Handle {
   return {
     stat: async () => toStats(await h.stat({ bigint: true })),
     read: async (buffer, length, position) => (await h.read(buffer, 0, length, position)).bytesRead,
-    writeAll: async (bytes) => {
-      let at = 0;
-      while (at < bytes.length) at += (await h.write(bytes, at, bytes.length - at)).bytesWritten;
-    },
-    sync: () => h.sync(),
     close: () => h.close(),
+  };
+}
+
+/** The receipt file over the descriptor its exclusive creation returned (RE-4); no operation takes a path. */
+function receiptFile(fd: number): ReceiptFile {
+  return {
+    writeAll: (bytes) => {
+      let at = 0;
+      while (at < bytes.length) at += fs.writeSync(fd, bytes, at, bytes.length - at);
+    },
+    sync: () => fs.fsyncSync(fd),
+    truncate: () => fs.ftruncateSync(fd, 0),
+    close: () => fs.closeSync(fd),
   };
 }
 
@@ -529,7 +541,7 @@ function nodeOps(): FsOps {
     stat: async (p) => toStats(await fsp.stat(asPath(p), { bigint: true })),
     realpath: async (p) => fsp.realpath(asPath(p), { encoding: "buffer" }),
     openRead: async (p) => nodeHandle(await fsp.open(asPath(p), READ_FLAGS)),
-    createExclusive: async (p) => nodeHandle(await fsp.open(asPath(p), CREATE_FLAGS, 0o600)),
+    createExclusiveSync: (p) => receiptFile(fs.openSync(asPath(p), CREATE_FLAGS, 0o600)),
     readNames: async (p, max) => {
       // Buffer-encoded names (NP-1); the runtime supports it, the type declarations list text encodings only.
       const dir = await fsp.opendir(asPath(p), { encoding: "buffer" as BufferEncoding });
@@ -546,9 +558,6 @@ function nodeOps(): FsOps {
       }
       return names;
     },
-    unlink: (p) => fsp.unlink(asPath(p)),
-    lstatSync: (p) => toStats(fs.lstatSync(asPath(p), { bigint: true })),
-    unlinkSync: (p) => fs.unlinkSync(asPath(p)),
   };
 }
 

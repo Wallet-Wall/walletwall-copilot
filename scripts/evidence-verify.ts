@@ -25,13 +25,14 @@ const controller = new AbortController();
 let requests = 0;
 let deferred = false;
 
-/** LC-5: the first request interrupts the run, or is deferred once EVALUATION has completed; a second ends the process. */
+/**
+ * LC-5: the first request interrupts the run, or is deferred once EVALUATION has completed; a second ends the process
+ * at once. The receipt step is one synchronous task (RE-4), so no request is ever handled while a receipt is half
+ * written, and this handler performs no file-system operation.
+ */
 function onSignal(): void {
   requests++;
-  if (requests >= 2) {
-    adapter.abandonReceiptSync();
-    process.exit(130);
-  }
+  if (requests >= 2) process.exit(130);
   if (!deferred) controller.abort();
 }
 
@@ -96,8 +97,11 @@ async function execute(inv: Exclude<Invocation, { kind: "help" | "version" | "us
   const object = outcome.kind === "RESULT" ? outcome.result : outcome.run;
   const text = inv.json ? serialize(object) : outcome.kind === "RESULT" ? renderResult(outcome.result, inv.kind === "fingerprint" ? inv.target : null) : renderRun(outcome.run);
   const receiptFailed = outcome.kind === "RESULT" && outcome.receiptWriteFailed;
-  if (receiptFailed) diagnostic(`RECEIPT_WRITE_FAILED outcome=${object.outcome}`);
-  if (outcome.kind === "RESULT" && outcome.receiptCleanupFailed) diagnostic("RECEIPT_CLEANUP_FAILED: a partial file may remain at the receipt path; it is not a receipt");
+  if (outcome.kind === "RESULT" && outcome.receiptWriteFailed) {
+    diagnostic(`RECEIPT_WRITE_FAILED outcome=${object.outcome} residual=${outcome.receiptResidual}`);
+    if (outcome.receiptResidual === "NOT_INVALIDATED") diagnostic("RECEIPT_CLEANUP_FAILED: the file created at the receipt path could not be truncated; it may hold part of a receipt, is not a receipt and may be deleted by hand");
+    if (outcome.receiptResidual === "UNCERTAIN") diagnostic("RECEIPT_CLEANUP_FAILED: closing the receipt file failed after it was written; completion is uncertain, the file was not truncated and is not a receipt");
+  }
   const written = await writeStdout(text);
   if (!written) diagnostic(`STDOUT_WRITE_FAILED outcome=${object.outcome}`);
   return exitCodeFor(object.outcome, receiptFailed || !written);

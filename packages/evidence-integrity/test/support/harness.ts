@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { VERIFIER } from "../../src/core/constants.ts";
 import { INTERRUPTED, type Effect, type Observation } from "../../src/core/observations.ts";
 import type { RunGenerator, RunOutcome } from "../../src/core/run.ts";
-import { createAdapterForTests, createProductionAdapter, type Adapter, type FsOps, type Handle, type PathArg, type Stats } from "../../src/node/fs-adapter.ts";
+import { createAdapterForTests, createProductionAdapter, type Adapter, type FsOps, type Handle, type PathArg, type ReceiptFile, type Stats } from "../../src/node/fs-adapter.ts";
 import { performIdentity } from "../../src/node/identity.ts";
 import { createOwnedRun } from "../../../mcp/test/support/owned-temp.ts";
 
@@ -184,7 +184,7 @@ export function runBuild(cli: string, args: readonly string[], options: SpawnSyn
 // ---------------------------------------------------------------------------------------------------------------
 // Fault injection over the adapter's primitive operations.
 
-export type OpName = "lstat" | "stat" | "realpath" | "openRead" | "createExclusive" | "readNames" | "unlink" | "handleStat" | "read" | "writeAll" | "sync";
+export type OpName = "lstat" | "stat" | "realpath" | "openRead" | "createExclusive" | "readNames" | "handleStat" | "read" | "writeAll" | "sync" | "truncate" | "close";
 
 export interface FaultContext {
   readonly op: OpName;
@@ -270,13 +270,29 @@ export function faultyAdapter(plan: FaultPlan): Adapter {
           return n;
         });
       },
-      writeAll: (bytes) => guard(ctx("writeAll", p), () => h.writeAll(bytes)),
-      sync: () => guard(ctx("sync", p), () => h.sync()),
       close: () => h.close(),
     });
+    const guardSync = <T>(c: FaultContext, f: () => T): T => {
+      plan.before?.(c);
+      const e = plan.fail?.(c) ?? null;
+      if (e !== null) throw e;
+      return f();
+    };
+    const receiptFile = (p: PathArg, rf: ReceiptFile): ReceiptFile => ({
+      writeAll: (bytes) => guardSync(ctx("writeAll", p), () => rf.writeAll(bytes)),
+      sync: () => guardSync(ctx("sync", p), () => rf.sync()),
+      truncate: () => guardSync(ctx("truncate", p), () => rf.truncate()),
+      // An injected close failure still releases the descriptor first, as a failed POSIX close does.
+      close: () => {
+        const c = ctx("close", p);
+        plan.before?.(c);
+        rf.close();
+        const e = plan.fail?.(c) ?? null;
+        if (e !== null) throw e;
+      },
+    });
     return {
-      // Forwarded unchanged: windows, lstatSync and unlinkSync (the second-interrupt receipt removal, LC-5 (c)).
-      ...real,
+      windows: real.windows,
       lstat: (p) => {
         const c = ctx("lstat", p);
         return guard(c, async () => {
@@ -294,7 +310,7 @@ export function faultyAdapter(plan: FaultPlan): Adapter {
         return guard(c, async () => (plan.realpath ? plan.realpath(c, await real.realpath(p)) : real.realpath(p)));
       },
       openRead: (p) => guard(ctx("openRead", p), async () => handle(p, await real.openRead(p))),
-      createExclusive: (p) => guard(ctx("createExclusive", p), async () => handle(p, await real.createExclusive(p))),
+      createExclusiveSync: (p) => guardSync(ctx("createExclusive", p), () => receiptFile(p, real.createExclusiveSync(p))),
       readNames: (p, max) => {
         const c = ctx("readNames", p);
         return guard(c, async () => {
@@ -303,7 +319,6 @@ export function faultyAdapter(plan: FaultPlan): Adapter {
           return plan.names ? plan.names(c, await real.readNames(p, max)) : real.readNames(p, max);
         });
       },
-      unlink: (p) => guard(ctx("unlink", p), () => real.unlink(p)),
     };
   });
 }

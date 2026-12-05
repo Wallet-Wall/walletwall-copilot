@@ -36,8 +36,10 @@ Limits worth knowing (all in the profile): verification is not race-free, and a 
 undetected; only a file's default data stream is read; links, junctions and device boundaries are never crossed; a
 required file-system identity that the platform does not report refuses the run; a scope on a network file system, or
 cloud-file placeholders, can make the operating system fetch content over the network while files are read; receipts
-are unsigned reports, written only on request and outside the scope, and a partial file left after a failed write is
-not a receipt. macOS is untested.
+are unsigned reports, written only on request and outside the scope. After a failed receipt write the file the verifier
+created is truncated to zero bytes through its own descriptor (never deleted or reopened by path); a residual file at a
+receipt path (empty, partial after an abrupt termination, or never acknowledged) is not a receipt and may be deleted by
+hand. macOS is untested.
 
 ## Layout
 

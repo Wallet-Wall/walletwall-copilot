@@ -15,7 +15,7 @@ import {
   type ExpectationPart, type ExclusionTally, type Finding, type ManifestPart, type ResultObject, type RunObject, type VerifierInfo,
 } from "./objects.ts";
 import type {
-  Effect, EnumerationResult, IdentityObservation, InputRead, Observation, OutsideScopeCheck, ReceiptPathInspection, ReceiptWrite,
+  Effect, EnumerationResult, IdentityObservation, InputRead, Observation, OutsideScopeCheck, ReceiptPathInspection, ReceiptResidual, ReceiptWrite,
   RootAcquisition, RootRef, RootStability, SealObservation, SelfRead, FileObservation, TargetObservation, Stage,
 } from "./observations.ts";
 import { receiptEligible } from "./outcome.ts";
@@ -25,7 +25,7 @@ import { LIMITS, RUN_LIMITS, TAGS, type FindingCode, type FingerprintStatus, typ
 
 export type RunOutcome =
   | { readonly kind: "USAGE"; readonly code: UsageCode }
-  | { readonly kind: "RESULT"; readonly result: ResultObject; readonly receiptWriteFailed: boolean; readonly receiptCleanupFailed: boolean }
+  | { readonly kind: "RESULT"; readonly result: ResultObject; readonly receiptWriteFailed: boolean; readonly receiptResidual: ReceiptResidual }
   | { readonly kind: "RUN"; readonly run: RunObject };
 
 export type RunGenerator = Generator<Effect, RunOutcome, Observation>;
@@ -81,8 +81,8 @@ function* writeReceipt(result: ResultObject, receipt: ReceiptRequest, checkedAt:
   const object = buildReceipt(result, { files: receipt.files, checkedAt: receipt.time ? checkedAt : null, declaresSidecars });
   const sealed = yield* ask<SealObservation>({ op: "SEAL_RECEIPT", layer: "identity", receipt: object, ...fx("RECEIPT", false) });
   const written = yield* ask<ReceiptWrite>({ op: "WRITE_RECEIPT", layer: "fs", path: receipt.path, bytes: sealed.bytes, ...fx("RECEIPT", false) });
-  if (written.kind === "WRITTEN") return { kind: "RESULT", result: withReceipt(result, "WRITTEN", sealed.digest), receiptWriteFailed: false, receiptCleanupFailed: false };
-  return { kind: "RESULT", result: withReceipt(result, "FAILED", null), receiptWriteFailed: true, receiptCleanupFailed: written.created && !written.removed };
+  if (written.kind === "WRITTEN") return { kind: "RESULT", result: withReceipt(result, "WRITTEN", sealed.digest), receiptWriteFailed: false, receiptResidual: "NONE" };
+  return { kind: "RESULT", result: withReceipt(result, "FAILED", null), receiptWriteFailed: true, receiptResidual: written.residual };
 }
 
 export interface CheckParams {
@@ -120,7 +120,7 @@ export function* checkRun(p: CheckParams): RunGenerator {
       receiptRequested: p.receipt !== null,
     });
   };
-  const stopped = (): RunOutcome => ({ kind: "RESULT", result: assemble(), receiptWriteFailed: false, receiptCleanupFailed: false });
+  const stopped = (): RunOutcome => ({ kind: "RESULT", result: assemble(), receiptWriteFailed: false, receiptResidual: "NONE" });
   const aborted = (): RunOutcome => {
     findings.push(finding("ABORTED"));
     if (evaluationStarted && index !== null && manifest !== null) findings.push(...classify(index, manifest));
@@ -286,7 +286,7 @@ export function* fingerprintRun(p: FingerprintParams): RunGenerator {
     kind: "RESULT",
     result: assembleFingerprint({ verifier: p.verifier, expectation: expectationPart, status, reason, digest, findings, receiptRequested: receipt !== null }),
     receiptWriteFailed: false,
-    receiptCleanupFailed: false,
+    receiptResidual: "NONE",
   });
 
   const pre = yield* preflight(receipt);

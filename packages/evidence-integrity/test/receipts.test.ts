@@ -1,20 +1,43 @@
 /**
- * Receipts (T-RCP, section 15.2), receipt cleanup limits (T-CLN: a failed write is FAILED, has no identity, removal is
- * attempted only for the verifier's own file, and a failed cleanup is a distinct diagnostic), default and opt-in
- * receipts for every eligible outcome (T-RAS-04), and the separation of admission and comparison (T-SEP, EP-10).
+ * Receipts (T-RCP, section 15.2); receipt invalidation (T-CLN: a failed receipt step is FAILED and has no identity; it
+ * acts only through the descriptor of the file it created, truncating that object to zero bytes, and never reopens,
+ * renames or deletes a path; a completed receipt is never truncated; residual files fail consumer validation, RE-10;
+ * negative controls show each check would catch the defect it guards against); default and opt-in receipts for every
+ * eligible outcome (T-RAS-04); and the separation of admission and comparison (T-SEP, EP-10).
  */
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, test } from "node:test";
 import { TAGS } from "../src/core/vocabulary.ts";
 import type { ResultObject } from "../src/core/objects.ts";
 import { checkRun, type RunOutcome } from "../src/core/run.ts";
 import { exitCodeFor } from "../src/core/outcome.ts";
+import { decodeText, parseJsonText } from "../src/core/text.ts";
+import { createAdapterForTests, type Adapter, type FsOps } from "../src/node/fs-adapter.ts";
 import { l1Digest } from "../src/node/identity.ts";
-import { CHECKED_AT, PLATFORM, VERIFIER, WINDOWS, drive, errno, faultyAdapter, fixture, manifestValue, runCli, runJson, sha512, withStats, writeManifest, type FaultPlan, type Fixture, type Tree } from "./support/harness.ts";
+import { CHECKED_AT, PLATFORM, VERIFIER, WINDOWS, drive, errno, faultyAdapter, fixture, manifestValue, pathText, runBuild, runCli, runJson, sha512, testBuild, writeManifest, type FaultPlan, type Fixture, type Tree } from "./support/harness.ts";
 import { consistencyViolations, validateReceipt } from "./support/schema.ts";
+
+/**
+ * RE-10 as a consumer applies it, given the identity a WRITTEN result reported: non-empty; UTF-8 strict JSON (nesting at
+ * most 16); the closed receipt schema; exactly its JCS-WW text and one LF; and that L1 identity under the receipt tag.
+ */
+function consumerAccepts(bytes: Uint8Array, expected: string): boolean {
+  if (bytes.length === 0) return false;
+  const text = decodeText(bytes);
+  if (!text.ok) return false;
+  const parsed = parseJsonText(text.text, 16);
+  if (!parsed.ok) return false;
+  try {
+    validateReceipt(parsed.value);
+    const { canonical, digest } = l1Digest(TAGS.receipt, parsed.value);
+    return Buffer.from(bytes).equals(Buffer.from(`${canonical}\n`, "utf8")) && digest === expected;
+  } catch {
+    return false;
+  }
+}
 
 const fixtures: Fixture[] = [];
 afterEach(() => {
@@ -71,22 +94,23 @@ describe("T-RCP receipts (RE-1 to RE-9)", () => {
       assert.equal(existsSync(receipt), false);
     }
   });
-  test("T-RCP-03 the write fails after creation: the file is removed; FAILED; exit 73 (Y09, Y10)", async () => {
-    for (const content of ["a", "different"]) {
+  test("T-RCP-03 the write or the synchronization fails after creation: the created file is invalidated to zero bytes, not removed; FAILED; exit 73 (Y09, Y10)", async () => {
+    for (const [content, op] of [["a", "sync"], ["different", "sync"], ["a", "writeAll"]] as const) {
       const f = fx({ "a.txt": "a" });
       const receipt = join(f.out, "r.json");
-      const { r, o } = await checkReceipt(f, manifestValue([D("a.txt", content)]), receipt, { fail: (c) => (c.op === "sync" ? errno("EIO") : null) });
+      const { r, o } = await checkReceipt(f, manifestValue([D("a.txt", content)]), receipt, { fail: (c) => (c.op === op && c.n === 0 ? errno("EIO") : null) });
       assert.deepEqual(r.receipt, { status: "FAILED", identity: null });
-      assert.equal(existsSync(receipt), false);
-      assert.equal(o.receiptCleanupFailed, false);
+      assert.equal(o.receiptResidual, "INVALIDATED");
+      assert.equal(statSync(receipt).size, 0, "the created file remains, emptied through its own descriptor");
       assert.equal(exitCodeFor(r.outcome, o.receiptWriteFailed), 73);
     }
   });
-  test("T-RCP-04 a file appears at the path before creation: FAILED; exit 73; nothing overwritten", async () => {
+  test("T-RCP-04 a file appears at the path before creation: FAILED; exit 73; nothing created, overwritten or invalidated", async () => {
     const f = fx({ "a.txt": "a" });
     const receipt = join(f.out, "r.json");
     const { r, o } = await checkReceipt(f, manifestValue([D("a.txt", "a")]), receipt, { before: (c) => { if (c.op === "createExclusive") writeFileSync(receipt, "someone else's file"); } });
     assert.equal(r.receipt.status, "FAILED");
+    assert.equal(o.receiptResidual, "NONE");
     assert.equal(readFileSync(receipt, "utf8"), "someone else's file");
     assert.equal(exitCodeFor(r.outcome, o.receiptWriteFailed), 73);
   });
@@ -139,27 +163,48 @@ describe("T-RCP receipts (RE-1 to RE-9)", () => {
   });
 });
 
-describe("T-CLN receipt cleanup limits (RE-4, RE-8, RE-9)", () => {
-  test("T-CLN-01 a failed write whose cleanup also fails: FAILED, no identity, a residual file, RECEIPT_CLEANUP_FAILED reported, exit 73", async () => {
+describe("T-CLN receipt invalidation (RE-4, RE-8, RE-10, RE-11, LC-5)", () => {
+  const sizeOf = (p: string): number | null => (existsSync(p) ? statSync(p).size : null);
+  /** The operations of the receipt step on `file`, in order, from its exclusive creation on. */
+  const step = (log: string[], file: string): string[] => {
+    const ops = log.filter((l) => l.endsWith(` ${pathText(file)}`)).map((l) => l.slice(0, l.indexOf(" ")));
+    return ops.slice(ops.indexOf("createExclusive"));
+  };
+  const effect = (path: string, bytes: Uint8Array): Parameters<Adapter["perform"]>[0] => ({ op: "WRITE_RECEIPT", layer: "fs", path, bytes, interruptible: false, stage: "RECEIPT" });
+
+  test("T-CLN-01 a failed synchronization whose invalidation also fails: FAILED, no identity, residual NOT_INVALIDATED (the written bytes remain), exit 73", async () => {
     const f = fx({ "a.txt": "a" });
     const receipt = join(f.out, "r.json");
-    const { r, o } = await checkReceipt(f, manifestValue([D("a.txt", "a")]), receipt, { fail: (c) => (c.op === "writeAll" ? errno("ENOSPC") : c.op === "unlink" ? errno("EPERM") : null) });
+    const { r, o } = await checkReceipt(f, manifestValue([D("a.txt", "a")]), receipt, { fail: (c) => (c.op === "sync" || c.op === "truncate" ? errno("EIO") : null) });
     assert.deepEqual(r.receipt, { status: "FAILED", identity: null });
-    assert.equal(o.receiptCleanupFailed, true);
-    assert.equal(existsSync(receipt), true, "the residual file remains and is not a receipt");
+    assert.equal(o.receiptResidual, "NOT_INVALIDATED");
+    assert.ok(sizeOf(receipt)! > 0, "the written bytes remain because the truncation failed");
     assert.equal(exitCodeFor(r.outcome, o.receiptWriteFailed), 73);
   });
-  test("T-CLN-02 cleanup never removes an entry the verifier did not create (the path now names another file)", async () => {
+  test("T-CLN-02 invalidation acts only on the created object: after the receipt was moved away and another file put at its path, that file is untouched and the created object is emptied", async () => {
     const f = fx({ "a.txt": "a" });
     const receipt = join(f.out, "r.json");
-    const { o } = await checkReceipt(f, manifestValue([D("a.txt", "a")]), receipt, {
-      fail: (c) => (c.op === "sync" ? errno("EIO") : null),
-      stats: (c, s) => (c.op === "lstat" && c.path.endsWith("/r.json") ? withStats(s, { ino: s.ino + 99n }) : s),
+    const moved = join(f.out, "moved.json");
+    const log: string[] = [];
+    let staged = false;
+    const { r, o } = await checkReceipt(f, manifestValue([D("a.txt", "a")]), receipt, {
+      log,
+      before: (c) => {
+        if (c.op === "sync" && !staged) {
+          staged = true;
+          renameSync(receipt, moved);
+          writeFileSync(receipt, "substituted");
+        }
+      },
+      fail: (c) => (c.op === "sync" && c.n === 0 ? errno("EIO") : null),
     });
-    assert.equal(o.receiptCleanupFailed, true);
-    assert.equal(existsSync(receipt), true);
+    assert.equal(r.receipt.status, "FAILED");
+    assert.equal(o.receiptResidual, "INVALIDATED");
+    assert.equal(readFileSync(receipt, "utf8"), "substituted", "the file now at the path is untouched");
+    assert.equal(sizeOf(moved), 0, "the object the verifier created was emptied where it now is");
+    assert.deepEqual(step(log, receipt), ["createExclusive", "writeAll", "sync", "truncate", "sync", "close"], "after creation only descriptor operations");
   });
-  test("T-CLN-03 the command line reports a failed write and a failed cleanup with distinct diagnostics naming the outcome", () => {
+  test("T-CLN-03 a receipt path whose parent is missing is a usage error before any input is read", () => {
     const f = fx({ "a.txt": "a" });
     const mp = writeManifest(join(f.out, "m.json"), manifestValue([D("a.txt", "a")]));
     const dir = join(f.out, "sub");
@@ -176,6 +221,158 @@ describe("T-CLN receipt cleanup limits (RE-4, RE-8, RE-9)", () => {
     const run = runJson(["check", "--manifest", writeManifest(join(f.out, "m.json"), manifestValue([D("a.txt", "a"), { path: "receipt.json", content: bytes.toString("utf8") }])), "--root", f.root]);
     assert.equal(run.code, 0);
     assert.deepEqual((run.json as unknown as ResultObject).files!.map((x) => x.status), ["MATCHED", "MATCHED"]);
+  });
+  test("T-CLN-05 invalidation is not redirected by a substituted parent directory: a same-named file behind a link that replaced the destination directory is untouched", async () => {
+    const f = fx({ "a.txt": "a" });
+    const dest = join(f.out, "dest");
+    const other = join(f.out, "other");
+    mkdirSync(dest);
+    mkdirSync(other);
+    writeFileSync(join(other, "r.json"), "victim");
+    const receipt = join(dest, "r.json");
+    let staged = "not attempted";
+    const { o } = await checkReceipt(f, manifestValue([D("a.txt", "a")]), receipt, {
+      before: (c) => {
+        if (c.op !== "sync" || staged !== "not attempted") return;
+        try {
+          renameSync(dest, `${dest}.moved`);
+          symlinkSync(other, dest, WINDOWS ? "junction" : "dir");
+          staged = "staged";
+        } catch (e) {
+          staged = `refused while the receipt is open: ${(e as NodeJS.ErrnoException).code ?? "error"}`;
+        }
+      },
+      fail: (c) => (c.op === "sync" && c.n === 0 ? errno("EIO") : null),
+    });
+    assert.equal(o.receiptResidual, "INVALIDATED");
+    assert.equal(readFileSync(join(other, "r.json"), "utf8"), "victim", `the file behind the link is untouched (${staged})`);
+    assert.equal(sizeOf(staged === "staged" ? join(`${dest}.moved`, "r.json") : receipt), 0, "the created object was emptied");
+  });
+  test("T-CLN-06 closing fails after the write and the synchronization: FAILED (never WRITTEN), residual UNCERTAIN, the file is not truncated, exit 73", async () => {
+    const f = fx({ "a.txt": "a" });
+    const receipt = join(f.out, "r.json");
+    const log: string[] = [];
+    const { r, o } = await checkReceipt(f, manifestValue([D("a.txt", "a")]), receipt, { log, fail: (c) => (c.op === "close" ? errno("EIO") : null) });
+    assert.deepEqual(r.receipt, { status: "FAILED", identity: null });
+    assert.equal(o.receiptResidual, "UNCERTAIN");
+    assert.ok(sizeOf(receipt)! > 0, "nothing is truncated through a descriptor that is no longer trusted");
+    assert.deepEqual(step(log, receipt), ["createExclusive", "writeAll", "sync", "close"]);
+    assert.equal(exitCodeFor(r.outcome, o.receiptWriteFailed), 73);
+  });
+  test("T-CLN-07 a completed receipt: exactly create, write, synchronize and close; never truncated; consumer validation accepts it with the reported identity (positive control)", async () => {
+    const f = fx({ "a.txt": "a" });
+    const receipt = join(f.out, "r.json");
+    const log: string[] = [];
+    const { r } = await checkReceipt(f, manifestValue([D("a.txt", "a")]), receipt, { log });
+    assert.equal(r.receipt.status, "WRITTEN");
+    assert.deepEqual(step(log, receipt), ["createExclusive", "writeAll", "sync", "close"]);
+    assert.equal(consumerAccepts(readFileSync(receipt), r.receipt.identity!.digest), true);
+  });
+  test("T-CLN-08 consumer validation (RE-10) rejects zero-byte, partial, malformed and altered receipts and a wrong identity", async () => {
+    const f = fx({ "a.txt": "a" });
+    const receipt = join(f.out, "r.json");
+    const { r } = await checkReceipt(f, manifestValue([D("a.txt", "a")]), receipt);
+    const good = readFileSync(receipt);
+    const id = r.receipt.identity!.digest;
+    assert.equal(consumerAccepts(good, id), true);
+    assert.equal(consumerAccepts(new Uint8Array(0), id), false, "zero bytes");
+    for (let n = 1; n < good.length; n++) assert.equal(consumerAccepts(good.subarray(0, n), id), false, `the first ${n} bytes`);
+    const text = good.toString("utf8");
+    const value = JSON.parse(text) as Record<string, unknown>;
+    const variants: [string, string][] = [
+      ["no final LF", text.slice(0, -1)],
+      ["CRLF", `${text.slice(0, -1)}\r\n`],
+      ["trailing space", `${text.slice(0, -1)} \n`],
+      ["leading BOM", `${String.fromCharCode(0xfeff)}${text}`],
+      ["pretty-printed", `${JSON.stringify(value, null, 2)}\n`],
+      ["members reordered", `${JSON.stringify(Object.fromEntries(Object.entries(value).reverse()))}\n`],
+      ["duplicate member", text.replace("{", '{"type":"x",')],
+      ["extra member", `${JSON.stringify({ ...value, extra: "1" })}\n`],
+      ["altered value", text.replace('"0.1"', '"0.2"')],
+    ];
+    for (const [name, v] of variants) assert.equal(consumerAccepts(Buffer.from(v, "utf8"), id), false, name);
+    assert.equal(consumerAccepts(good, "0".repeat(128)), false, "another expected identity");
+  });
+  test("T-CLN-09 negative controls: a path-based invalidation, a truncation after completion and a lax consumer check are each caught", async () => {
+    const BYTES = Buffer.from('{"receipt":"negative control"}\n');
+    /** The real receipt step, or one of two defects RE-4 forbids, with an optional substitution before a failing sync. */
+    const adapterWith = (o: { defect?: "reopen" | "after-close" | undefined; failSync?: boolean; stage?: (p: string) => void }): Adapter =>
+      createAdapterForTests((real: FsOps): FsOps => ({
+        ...real,
+        createExclusiveSync: (p) => {
+          const rf = real.createExclusiveSync(p);
+          const path = pathText(p);
+          let syncs = 0;
+          return {
+            writeAll: (b) => rf.writeAll(b),
+            sync: () => {
+              if (syncs++ === 0) {
+                o.stage?.(path);
+                if (o.failSync) throw errno("EIO");
+              }
+              rf.sync();
+            },
+            truncate: o.defect === "reopen" ? () => truncateSync(path, 0) : () => rf.truncate(),
+            close: o.defect === "after-close" ? () => { rf.close(); truncateSync(path, 0); } : () => rf.close(),
+          };
+        },
+      }));
+    const substitutedSurvives = async (defect?: "reopen"): Promise<boolean> => {
+      const f = fx({});
+      const receipt = join(f.out, "r.json");
+      await adapterWith({ defect, failSync: true, stage: () => { renameSync(receipt, join(f.out, "moved.json")); writeFileSync(receipt, "substituted"); } }).perform(effect(receipt, BYTES), { aborted: false });
+      return readFileSync(receipt, "utf8") === "substituted";
+    };
+    assert.equal(await substitutedSurvives(), true, "the real invalidation leaves a substituted file untouched");
+    assert.equal(await substitutedSurvives("reopen"), false, "a path-based invalidation would empty it, and this check catches that");
+    const completedSurvives = async (defect?: "after-close"): Promise<boolean> => {
+      const f = fx({});
+      const receipt = join(f.out, "r.json");
+      const w = await adapterWith({ defect }).perform(effect(receipt, BYTES), { aborted: false });
+      return (w as { kind: string }).kind === "WRITTEN" && readFileSync(receipt).equals(BYTES);
+    };
+    assert.equal(await completedSurvives(), true, "the real step never truncates a completed receipt");
+    assert.equal(await completedSurvives("after-close"), false, "a truncation after completion would empty it, and this check catches that");
+    const f = fx({ "a.txt": "a" });
+    const receipt = join(f.out, "r.json");
+    const { r } = await checkReceipt(f, manifestValue([D("a.txt", "a")]), receipt);
+    const pretty = Buffer.from(`${JSON.stringify(JSON.parse(readFileSync(receipt, "utf8")), null, 2)}\n`);
+    const lax = (b: Uint8Array): boolean => {
+      try {
+        JSON.parse(Buffer.from(b).toString("utf8"));
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    assert.equal(lax(pretty), true, "a lax check accepts a non-canonical file");
+    assert.equal(consumerAccepts(pretty, r.receipt.identity!.digest), false, "RE-10 rejects it");
+  });
+  test("T-CLN-10 the command line names the residual, and reports a failed invalidation or an uncertain completion with RECEIPT_CLEANUP_FAILED (test builds)", () => {
+    const f = fx({ "a.txt": "a" });
+    const mp = writeManifest(join(f.out, "m.json"), manifestValue([D("a.txt", "a")]));
+    const adapterFile = "packages/evidence-integrity/src/node/fs-adapter.ts";
+    const failWrite = { file: adapterFile, from: "      file.writeAll(bytes);", to: '      file.writeAll(bytes);\n      throw new Error("injected write failure");' };
+    const failTruncate = { file: adapterFile, from: "        file.truncate();", to: '        throw new Error("injected truncate failure");' };
+    const failClose = { file: adapterFile, from: '      file.close();\n    } catch {\n      return { kind: "FAILED", residual: "UNCERTAIN" };', to: '      file.close();\n      throw new Error("injected close failure");\n    } catch {\n      return { kind: "FAILED", residual: "UNCERTAIN" };' };
+    const cases = [
+      { residual: "INVALIDATED", build: testBuild([failWrite]), cleanupFailed: false, empty: true },
+      { residual: "NOT_INVALIDATED", build: testBuild([failWrite, failTruncate]), cleanupFailed: true, empty: false },
+      { residual: "UNCERTAIN", build: testBuild([failClose]), cleanupFailed: true, empty: false },
+    ];
+    try {
+      for (const [i, c] of cases.entries()) {
+        const receipt = join(f.out, `r${i}.json`);
+        const run = runBuild(c.build.cli, ["check", "--manifest", mp, "--root", f.root, "--json", "--receipt", receipt]);
+        assert.equal(run.code, 73, c.residual);
+        assert.match(run.stderr, new RegExp(`RECEIPT_WRITE_FAILED outcome=SUCCESS residual=${c.residual}\\n`), c.residual);
+        assert.equal(/RECEIPT_CLEANUP_FAILED/.test(run.stderr), c.cleanupFailed, c.residual);
+        assert.equal((JSON.parse(run.stdout) as ResultObject).receipt.status, "FAILED");
+        assert.equal(statSync(receipt).size === 0, c.empty, c.residual);
+      }
+    } finally {
+      for (const c of cases) c.build.cleanup();
+    }
   });
 });
 
