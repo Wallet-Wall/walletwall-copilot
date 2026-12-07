@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { helpText, versionText } from "../src/core/human.ts";
-import { ROOT } from "./support/harness.ts";
+import { ROOT, sha512 } from "./support/harness.ts";
 
 const read = (r: string): string => readFileSync(join(ROOT, r), "utf8");
 const PROFILE = "spec/INTEGRITY_PROFILE.md";
@@ -19,9 +19,13 @@ const TEXTS: Record<string, string> = {
   "packages/evidence-integrity/README.md": read("packages/evidence-integrity/README.md"),
   "conformance/wwip-python/README.md": read("conformance/wwip-python/README.md"),
   "conformance/wwip-interop/README.md": read("conformance/wwip-interop/README.md"),
+  "spec/COMMITMENT_DOMAINS.md": read("spec/COMMITMENT_DOMAINS.md"),
+  "conformance/wwip-domains/README.md": read("conformance/wwip-domains/README.md"),
   help: helpText("evidence-verify"),
   version: versionText("evidence-verify", "0.1.0"),
 };
+/** SHA-512 of spec/INTEGRITY_PROFILE.md as first merged (141,039 bytes, LF only). */
+const PROFILE_SHA512 = "a07f0966ed9f491b79c74b1e25ed8a62b14278dc70d77634d4640f80464784a2c244b35e42b0d06f851be37e4375bac8c927a140066652ea5fb9008b5ef25e8d";
 const DESIGNATION = /experimental, pre-release and unaudited/i;
 const NEGATION = /\b(?:not|never|no|none|nor|without|cannot|reject(?:s|ed)?|ban(?:s|ned)?|prohibit(?:s|ed)?|forbid(?:s|den)?|den(?:y|ies)|avoid|refus(?:e|es|ed)|unsupported|un(?:audited|reviewed))\b|n't\b/i;
 const CLAIMS: [string, RegExp][] = [
@@ -70,13 +74,21 @@ describe("T-DOC documents and wording", () => {
     assert.deepEqual(unnegatedClaims("It is not certified."), []);
   });
   test("T-DOC-03 private-reference and scaffolding scan of the public profile and READMEs, with planted positive controls", () => {
-    for (const name of [PROFILE, "packages/evidence-integrity/README.md", "conformance/wwip-python/README.md", "conformance/wwip-interop/README.md"]) assert.deepEqual(privateReferences(TEXTS[name]!), [], name);
+    for (const name of [PROFILE, "packages/evidence-integrity/README.md", "conformance/wwip-python/README.md", "conformance/wwip-interop/README.md", "spec/COMMITMENT_DOMAINS.md", "conformance/wwip-domains/README.md"]) {
+      assert.deepEqual(privateReferences(TEXTS[name]!), [], name);
+    }
     const plants = [`see ${["someone", "walletwall"].join("/")}`, ["C:", "dev", "x"].join("/"), `mail ${["a.b", "example.org"].join("@")}`, "as OD-EI-12 decided", "resolves C-09", "per NS-03"];
     for (const plant of plants) {
       assert.ok(privateReferences(`${TEXTS[PROFILE]!}\n${plant}\n`).length > 0, plant);
     }
     // Negative control: a public organization reference, bare or in a URL, is never read as a private one.
     assert.deepEqual(privateReferences("see Wallet-Wall/walletwall-copilot and https://github.com/Wallet-Wall/walletwall-copilot/pulls"), []);
+  });
+  test("T-DOC-04 the WWIP 0.1 profile text is byte-identical to the text first merged: a rule changes only by a new version, never in place; positive control", () => {
+    const bytes = readFileSync(join(ROOT, PROFILE));
+    assert.equal(sha512(bytes), PROFILE_SHA512, "spec/INTEGRITY_PROFILE.md changed: WWIP 0.1 is frozen (its sections 0 and 1); a change belongs in a new version");
+    assert.ok(!bytes.includes(13), "LF only");
+    assert.notEqual(sha512(`${TEXTS[PROFILE]!} `), PROFILE_SHA512);
   });
 });
 
