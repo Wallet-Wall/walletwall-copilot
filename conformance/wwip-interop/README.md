@@ -76,6 +76,16 @@ record in `security/` do not:
   SHA-512 of the RFC 8785 form of a JSON file without a domain tag. They are neither L0 fingerprints of the committed
   files nor WWIP identities, and WWIP does not reinterpret them (invariant I-4).
 
+## Published packages, pin lists and pipelines
+
+[`published/`](published/README.md) holds the counterpart of the synthetic example: a pin list for the evidence
+packages `Wallet-Wall/walletwall-quantum-lab` published at a recorded revision, a byte-exact copy of the smallest of
+them, and what was checked. `packages/evidence-integrity/test/interop-published.test.ts` pins it.
+
+[`INTEGRATION.md`](INTEGRATION.md) describes how another repository or a build pipeline uses the verifier: the exit
+codes and result members to rely on, what a pass does and does not establish, and `scripts/evidence-pins.ts`, which
+checks several packages against a pin list by running the verifier once per entry.
+
 ## Using the fixture from another repository
 
 The files and the identity above are fixed. An implementation in another language can check its L0 fingerprints and

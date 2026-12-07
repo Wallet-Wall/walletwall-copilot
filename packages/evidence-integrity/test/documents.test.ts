@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { helpText, versionText } from "../src/core/human.ts";
+import { pinsHelpText, pinsVersionText } from "../src/core/pins.ts";
 import { ROOT, sha512 } from "./support/harness.ts";
 
 const read = (r: string): string => readFileSync(join(ROOT, r), "utf8");
@@ -21,8 +22,12 @@ const TEXTS: Record<string, string> = {
   "conformance/wwip-interop/README.md": read("conformance/wwip-interop/README.md"),
   "spec/COMMITMENT_DOMAINS.md": read("spec/COMMITMENT_DOMAINS.md"),
   "conformance/wwip-domains/README.md": read("conformance/wwip-domains/README.md"),
+  "conformance/wwip-interop/INTEGRATION.md": read("conformance/wwip-interop/INTEGRATION.md"),
+  "conformance/wwip-interop/published/README.md": read("conformance/wwip-interop/published/README.md"),
   help: helpText("evidence-verify"),
   version: versionText("evidence-verify", "0.1.0"),
+  pinsHelp: pinsHelpText("evidence-pins"),
+  pinsVersion: pinsVersionText("evidence-pins"),
 };
 /** SHA-512 of spec/INTEGRITY_PROFILE.md as first merged (141,039 bytes, LF only). */
 const PROFILE_SHA512 = "a07f0966ed9f491b79c74b1e25ed8a62b14278dc70d77634d4640f80464784a2c244b35e42b0d06f851be37e4375bac8c927a140066652ea5fb9008b5ef25e8d";
@@ -74,7 +79,7 @@ describe("T-DOC documents and wording", () => {
     assert.deepEqual(unnegatedClaims("It is not certified."), []);
   });
   test("T-DOC-03 private-reference and scaffolding scan of the public profile and READMEs, with planted positive controls", () => {
-    for (const name of [PROFILE, "packages/evidence-integrity/README.md", "conformance/wwip-python/README.md", "conformance/wwip-interop/README.md", "spec/COMMITMENT_DOMAINS.md", "conformance/wwip-domains/README.md"]) {
+    for (const name of [PROFILE, "packages/evidence-integrity/README.md", "conformance/wwip-python/README.md", "conformance/wwip-interop/README.md", "spec/COMMITMENT_DOMAINS.md", "conformance/wwip-domains/README.md", "conformance/wwip-interop/INTEGRATION.md", "conformance/wwip-interop/published/README.md", "pinsHelp", "pinsVersion"]) {
       assert.deepEqual(privateReferences(TEXTS[name]!), [], name);
     }
     const plants = [`see ${["someone", "walletwall"].join("/")}`, ["C:", "dev", "x"].join("/"), `mail ${["a.b", "example.org"].join("@")}`, "as OD-EI-12 decided", "resolves C-09", "per NS-03"];

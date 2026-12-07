@@ -3,3 +3,5 @@
 *.mjs text eol=lf
 *.png binary
 *.woff2 binary
+
+/conformance/wwip-interop/published/** -text
