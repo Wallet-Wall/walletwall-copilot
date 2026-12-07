@@ -67,6 +67,16 @@ names on Windows).
 layout other WalletWall repositories publish, with the offline checks that apply to it, from this verifier and from
 standard tools; `test/interop-fixture.test.ts` pins them.
 
+`scripts/evidence-pins.ts` is tooling above the verifier and not part of WWIP 0.1, whose command set is unchanged. It
+checks several packages against a pin list (a text file of expected manifest identities that its holder keeps outside
+the material being checked) by running `evidence-verify check --expect-manifest` once per entry, and it computes and
+compares no digest itself. Its pure rules are `src/core/pins.ts`, which no module of the verifier imports;
+`test/pins.test.ts` pins them. [`conformance/wwip-interop/INTEGRATION.md`](../../conformance/wwip-interop/INTEGRATION.md)
+describes it together with the exit codes and result members a pipeline can rely on, and
+[`conformance/wwip-interop/published/`](../../conformance/wwip-interop/published/README.md) holds a pin list for
+evidence packages another repository published, with a byte-exact copy of one of them
+(`test/interop-published.test.ts`; all of them by hand with `test/manual/published-packages.test.ts`).
+
 [`spec/COMMITMENT_DOMAINS.md`](../../spec/COMMITMENT_DOMAINS.md) is a draft of the commitment-domain registry for the
 next WWIP version: who owns which tag namespace, and which leading byte patterns are reserved for one owner's untagged
 formats. It is not in force and is not part of WWIP 0.1. `src/core/domains.ts` implements it as pure functions that

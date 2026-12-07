@@ -261,3 +261,24 @@ T-DOM-11	T-DOM	P	L6	ANY	-	no production module of the WWIP 0.1 verifier imports 
 T-DOM-12	T-DOM	P	L6	ANY	-	the registry document and the registry file agree: namespaces, tags, families, codes in order, limits
 T-DOM-13	T-DOM	P	L6	ANY	-	the Python confirmer admits the shipped registry and agrees on every registry vector
 T-DOM-14	T-DOM	N	L6	ANY	-	positive controls for the Python confirmer: a wrong expectation, another registry version, a registry over the size limit, a registry the vectors do not name
+T-DEP-10	T-DEP	N	L6	ANY	I-7	the pinned-set tool's imports are a closed list with no alias; it reaches no identity, adapter or hashing function, changes no file and starts only the verifier; the verifier does not reach it; controls for forms the import scanner does not read
+T-PIN-01	T-PIN	P	L2	ANY	-	the pin list: an admitted list gives each entry its line, identity, RelPath, root segments and manifest name
+T-PIN-02	T-PIN	N	L2	ANY	6.1	the pin list is refused, never repaired: every malformed form with its code, reason and line, the first failing line and reason, and both limits
+T-PIN-03	T-PIN	N	L2	ANY	16.1	the pinned-set command line is closed: usage codes in the order of the verifier's checks
+T-PIN-04	T-PIN	N	L2	ANY	EX-1,OC-1	a verifier run is taken only when its exit code and its result agree; an unanchored success is never read as success
+T-PIN-05	T-PIN	P	L2	ANY	EX-2,I-1	the set's exit code is EX-2 over the entries' codes, and never 0 for no entry or an unlisted code; no JSON number and no aggregate verdict; containment by path text and by directory identity
+T-PIN-06	T-PIN	P	L5	ANY	OS-4,AS-4	two packages against their pins through the shipped command: each entry is byte-identical to the verifier's own result
+T-PIN-07	T-PIN	N	L5	ANY	EP-6,EP-8,EX-2	negative controls through the shipped command: a changed file, an undeclared file, a wrong pin and a missing package; no expected value in any output
+T-PIN-08	T-PIN	N	L5	ANY	-	a pin list inside the base, not a regular file or missing, and a missing base, stop the run before any entry; usage errors give no report
+T-PIN-09	T-PIN	P	L5	ANY	EP-7	the limit of that refusal: a copied identity file outside the base is used, and each result says the source is not established
+T-PIN-10	T-PIN	N	L5	ANY	I-13,I-14	the package root and the manifest are found by listing each directory under exactly the pinned names: a link or junction on the way, or a name that differs in case, is not checked as the pinned path
+T-PIN-11	T-PIN	P	DOC	ANY	-	help and version of the pinned-set command state the designation; the help names what a match does not establish
+T-PIN-12	T-PIN	N	L5	LINUX	-	an interrupt request starts no further entry (NOT_RUN, exit 130), whether it reaches the tool alone or the verifier in flight as well; a verifier the request ended before it could report is NOT_RUN, and without a request it has failed
+T-PIN-13	T-PIN	N	L5	ANY	OC-1	in test builds: a pin list inside the base is refused by directory identity when the comparison of path text is disabled; a list whose opened file is not the inspected file is refused; a verifier whose output is valid JSON but not its canonical text is not taken
+T-XP-01	T-XP	P	L5	ANY	9.1,10,EP-6,EP-7,I-10	a package another repository published, against the pinned identity; without an expectation the same run is only internally consistent
+T-XP-02	T-XP	P	L6	ANY	7,8,9.1,TU-4	the published manifest is already canonical, its identity is reproduced from the stored bytes, SHA512SUMS repeats its entries, and the Python confirmer admits it with the same identity
+T-XP-03	T-XP	P	L5	ANY	OS-4,I-19,RE-10	the result and the receipt for the published package are the same bytes on every platform; the receipt passes consumer validation
+T-XP-04	T-XP	N	L5	ANY	EP-6,D-3,I-9	negative controls on copies of the published package, and version binding: another manifest version is refused
+T-XP-05	T-XP	N	L5	ANY	EP-7,D-6,R-0	a file, the manifest and the package's own identity file rewritten to agree: only an identity held outside the package fails
+T-XP-06	T-XP	P	L5	ANY	EX-2	the pin list for the published packages: admitted, pinned by its fingerprint, the recorded revision; over the copy only the present package is success
+T-XP-07	T-XP	P	L5	MANUAL	OS-4	every pinned published package from an acquired checkout

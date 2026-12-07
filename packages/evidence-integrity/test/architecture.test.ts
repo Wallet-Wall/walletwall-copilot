@@ -22,6 +22,9 @@ const CORE = listTs("packages/evidence-integrity/src/core");
 const L3 = "packages/evidence-integrity/src/node/identity.ts";
 const L4 = "packages/evidence-integrity/src/node/fs-adapter.ts";
 const L5 = "scripts/evidence-verify.ts";
+/** The pinned-set tool, a second command-line entry point above the verifier and no layer of Appendix A, and its pure rules, which live in the L2 directory and obey the L2 rules. */
+const PINS = "scripts/evidence-pins.ts";
+const PINS_CORE = "packages/evidence-integrity/src/core/pins.ts";
 const STRICT = "packages/mcp/src/wallprint/strict-json.ts";
 
 /** Comments and string literals removed, so a scan sees code only. */
@@ -81,6 +84,11 @@ const RULES: Readonly<Record<string, Rule>> = {
   L3: { files: [L3], allowedFiles: (f) => isCore(f) || [STRICT, "packages/mcp/src/canonical.ts", "packages/mcp/src/preimage.ts"].includes(f), allowedBare: { "node:crypto": ["createHash"] } },
   L4: { files: [L4], allowedFiles: (f) => isCore(f) || f === STRICT, allowedBare: { "node:fs": "ANY", "node:path": "ANY", "node:crypto": ["createHash"] } },
   L5: { files: [L5], allowedFiles: (f) => isCore(f) || [STRICT, L3, L4, "packages/mcp/src/canonical.ts", "packages/mcp/src/preimage.ts", "packages/mcp/src/errors.ts"].includes(f), allowedBare: {} },
+  PINS: {
+    files: [PINS],
+    allowedFiles: (f) => isCore(f) || [STRICT, "packages/mcp/src/canonical.ts", "packages/mcp/src/errors.ts"].includes(f),
+    allowedBare: { "node:child_process": ["spawn", "ChildProcess"], "node:fs": ["closeSync", "fstatSync", "lstatSync", "opendirSync", "openSync", "readSync", "realpathSync"], "node:path": ["dirname", "join"] },
+  },
 };
 
 /** DL-1: every direct import of the layer's files, and its relative closure, stays inside the allow-list. */
@@ -120,7 +128,7 @@ export function globalViolations(text: (r: string) => string = read): string[] {
 const NETWORK = /^(?:node:)?(?:net|http|https|http2|tls|dns|dns\/promises|dgram|undici)$/;
 export function networkViolations(text: (r: string) => string = read): string[] {
   const v: string[] = [];
-  for (const f of [...CORE, L3, L4, L5]) {
+  for (const f of [...CORE, L3, L4, L5, PINS]) {
     for (const i of importsOf(text(f))) if (NETWORK.test(i.spec)) v.push(`${f} imports ${i.spec}`);
     if (/(?<![.\w$])(?:fetch|WebSocket|XMLHttpRequest|EventSource)(?![\w$])/.test(codeOnly(text(f)))) v.push(`${f} uses a network global`);
   }
@@ -128,6 +136,48 @@ export function networkViolations(text: (r: string) => string = read): string[] 
 }
 
 const planted = (file: string, extra: string): ((r: string) => string) => (r) => (r === file ? `${extra}\n${read(r)}` : read(r));
+const appended = (file: string, extra: string): ((r: string) => string) => (r) => (r === file ? `${read(r)}\n${extra}\n` : read(r));
+
+/** The import specifiers of the pinned-set tool, in order: a closed list. */
+const PINS_SPECS = [
+  "node:child_process", "node:fs", "node:path",
+  "../packages/evidence-integrity/src/core/observations.ts", "../packages/evidence-integrity/src/core/outcome.ts", "../packages/evidence-integrity/src/core/pins.ts",
+  "../packages/mcp/src/canonical.ts",
+];
+const TOOL_FORBIDDEN = /\b(?:createHash|createHmac|subtle|webcrypto|getBuiltinModule|dlopen|sha256Hex|evidenceDigest|globalThis)\b|(?<![.\w$])(?:crypto|require|eval|Function)(?![\w$])/;
+const PROCESS_MEMBERS = ["argv", "execPath", "exit", "exitCode", "on", "platform", "stderr", "stdout"];
+
+/**
+ * What the layer rule cannot see for the pinned-set tool. DL-1's scanner reads only double-quoted imports that end in a
+ * semicolon, and it allows a whole file, so here: every import statement is one the scanner read; the specifiers are
+ * exactly the closed list, with no alias; the shared canonicalizer gives `canonicalize` alone; no hashing,
+ * module-loading or global-object name appears in code; `process` is used for a closed set of members; and there is
+ * one child-process call, of this Node.js with the verifier's script, and one open, read-only.
+ */
+export function toolViolations(text: (r: string) => string = read): string[] {
+  const v: string[] = [];
+  const source = text(PINS);
+  const code = codeOnly(source);
+  const imports = importsOf(source);
+  if ((code.match(/^\s*import\b/gm) ?? []).length !== imports.length) v.push("an import statement the scanner did not read");
+  if (imports.map((i) => i.spec).join("|") !== PINS_SPECS.join("|")) v.push("the import specifiers are not the closed list, in order");
+  if (/\bimport\s*\{[^}]*\bas\b[^}]*\}/.test(code)) v.push("an import is aliased");
+  const names = (spec: string): string => {
+    const i = imports.find((x) => x.spec === spec);
+    return i === undefined || !Array.isArray(i.names) ? "?" : i.names.join(",");
+  };
+  if (names("node:child_process") !== "spawn,ChildProcess") v.push("node:child_process gives more than spawn");
+  if (names("../packages/mcp/src/canonical.ts") !== "canonicalize") v.push("the shared canonicalizer gives more than canonicalize");
+  if (TOOL_FORBIDDEN.test(code)) v.push("a hashing, module-loading or global-object name appears in code");
+  for (const m of code.matchAll(/(?<![.\w$])process\s*\.\s*([A-Za-z_$][\w$]*)/g)) if (!PROCESS_MEMBERS.includes(m[1]!)) v.push(`process.${m[1]!}`);
+  if (/(?<![.\w$])process(?!\s*\.\s*[A-Za-z_$])/.test(code)) v.push("process is used as a value");
+  if ((code.match(/\bspawn\s*\(/g) ?? []).length !== 1 || !source.includes("spawn(process.execPath, [VERIFIER_CLI, ...args],")) v.push("not exactly one child-process call, of this Node.js with the verifier's script");
+  if (!source.includes('const VERIFIER_CLI = join(import.meta.dirname, "evidence-verify.ts");')) v.push("the verifier's script is not the fixed sibling path");
+  if ((code.match(/\bopenSync\s*\(/g) ?? []).length !== 1 || !source.includes('fd = openSync(path, "r");')) v.push("not exactly one open, read-only");
+  if (/\bexport\b/.test(code)) v.push("the tool exports something");
+  if (/\bimport\s*\(/.test(code) || /\brequire\s*\(/.test(code)) v.push("a dynamic import or require");
+  return v;
+}
 
 /**
  * RE-4: nothing from L2 to L5 deletes, renames or links a file, or writes, truncates or changes one by path. The only
@@ -136,7 +186,7 @@ const planted = (file: string, extra: string): ((r: string) => string) => (r) =>
 const PATH_MUTATIONS = /\b(?:fs|fsp|promises)\.(?:unlink|unlinkSync|rm|rmSync|rmdir|rmdirSync|rename|renameSync|link|linkSync|symlink|symlinkSync|truncate|truncateSync|writeFile|writeFileSync|appendFile|appendFileSync|copyFile|copyFileSync|cp|cpSync|chmod|chmodSync|chown|chownSync|utimes|utimesSync|mkdir|mkdirSync|mkdtemp|mkdtempSync)\s*\(/;
 const NAMED_MUTATION_IMPORT = /\bimport\s*\{[^}]*\b(?:unlink|rm|rmdir|rename|link|symlink|truncate|writeFile|appendFile|copyFile|cp|chmod|chown|utimes|mkdir|mkdtemp)(?:Sync)?\b[^}]*\}\s*from\s*["'](?:node:)?fs(?:\/promises)?["']/;
 export function pathMutationViolations(text: (r: string) => string = read): string[] {
-  return [...CORE, L3, L4, L5].filter((f) => PATH_MUTATIONS.test(codeOnly(text(f))) || NAMED_MUTATION_IMPORT.test(text(f)));
+  return [...CORE, L3, L4, L5, PINS].filter((f) => PATH_MUTATIONS.test(codeOnly(text(f))) || NAMED_MUTATION_IMPORT.test(text(f)));
 }
 
 describe("T-DEP layering and dependencies (DL-1 to DL-10)", () => {
@@ -223,6 +273,43 @@ describe("T-DEP layering and dependencies (DL-1 to DL-10)", () => {
       assert.ok(pathMutationViolations(planted(L4, plant)).includes(L4), plant);
     }
     assert.ok(pathMutationViolations(planted(L5, "fs.writeFileSync(p, x);")).includes(L5));
+  });
+  test("T-DEP-10 the pinned-set tool stands above the verifier: its imports are exactly a closed list, it reaches neither the identity binding nor the adapter nor any hashing function, reads without changing any file and starts one program, the verifier; the verifier does not reach it; positive controls", () => {
+    assert.deepEqual(layerViolations("PINS"), []);
+    assert.deepEqual(toolViolations(), []);
+    const reach = closure([PINS]);
+    for (const f of [L3, L4, L5, "packages/mcp/src/preimage.ts"]) assert.ok(!reach.files.has(f), `${PINS} reaches ${f}`);
+    // node:crypto is reached only through the shared canonicalizer's own file, from which the tool takes `canonicalize` alone.
+    assert.deepEqual([...reach.bare].sort(), ["node:child_process", "node:crypto", "node:fs", "node:path"]);
+    assert.ok(!closure([L5]).files.has(PINS_CORE), "the verifier does not reach the pin-list rules");
+    for (const f of [...CORE.filter((c) => c !== PINS_CORE), L3, L4]) assert.ok(!importsOf(read(f)).some((i) => i.spec.endsWith("/pins.ts")), `${f} imports the pin-list rules`);
+    assert.deepEqual(pathMutationViolations().filter((f) => f === PINS), []);
+    const layerPlants = [
+      'import { writeFileSync } from "node:fs";',
+      'import { createHash } from "node:crypto";',
+      'import { l1Digest } from "../packages/evidence-integrity/src/node/identity.ts";',
+      'import { createProductionAdapter } from "../packages/evidence-integrity/src/node/fs-adapter.ts";',
+      'import { execFileSync } from "node:child_process";',
+      'import { domainSeparatedBytes } from "../packages/mcp/src/preimage.ts";',
+    ];
+    for (const plant of layerPlants) assert.ok(layerViolations("PINS", planted(PINS, plant)).length > 0, plant);
+    // Forms the import scanner does not read, hashing reached without an import, and a second way to start a program.
+    const toolPlants = [
+      "import { hash } from 'node:crypto';",
+      'import { hash } from "node:crypto"',
+      'import { sha256Hex } from "../packages/mcp/src/canonical.ts";',
+      'import { spawn as launch } from "node:child_process";',
+      "void globalThis.crypto.subtle;",
+      'void process.getBuiltinModule("node:crypto");',
+      "void process.env;",
+      'const other = await import("node:crypto");',
+      "void spawn(process.execPath, []);",
+      "void openSync(NAME, 0);",
+    ];
+    for (const plant of toolPlants) assert.ok(toolViolations(planted(PINS, plant)).length > 0, plant);
+    assert.ok(toolViolations(appended(PINS, "void evidenceDigest;")).length > 0, "a plant after the imports is found too");
+    assert.ok(networkViolations(planted(PINS, 'import { get } from "node:https";')).length > 0);
+    assert.ok(pathMutationViolations(planted(PINS, 'import { unlinkSync } from "node:fs";')).includes(PINS));
   });
 });
 
