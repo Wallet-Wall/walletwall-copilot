@@ -30,3 +30,9 @@ written by hand in `packages/evidence-integrity/test/support/vector-cases.ts`, a
 (`packages/evidence-integrity/src/core/constants.ts`), which refuses any other file before parsing it.
 `wwip-python/confirm.py` is an independent confirmer written from the specification alone (Python standard library only);
 `npm run verify:wwip` runs it, and `node scripts/evidence-verify.ts vectors` runs the vectors against the reference.
+
+## Commitment-domain registry draft (experimental)
+
+`wwip-domains/` holds the machine-readable form, the cross-language vectors and a Python second implementation of the
+commitment-domain registry draft (`spec/COMMITMENT_DOMAINS.md`; draft, experimental, pre-release and unaudited). The
+draft is not in force and the WWIP 0.1 verifier reads none of it. See `wwip-domains/README.md`.

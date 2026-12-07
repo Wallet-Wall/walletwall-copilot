@@ -67,6 +67,12 @@ names on Windows).
 layout other WalletWall repositories publish, with the offline checks that apply to it, from this verifier and from
 standard tools; `test/interop-fixture.test.ts` pins them.
 
+[`spec/COMMITMENT_DOMAINS.md`](../../spec/COMMITMENT_DOMAINS.md) is a draft of the commitment-domain registry for the
+next WWIP version: who owns which tag namespace, and which leading byte patterns are reserved for one owner's untagged
+formats. It is not in force and is not part of WWIP 0.1. `src/core/domains.ts` implements it as pure functions that
+no module of the verifier imports; [`conformance/wwip-domains/`](../../conformance/wwip-domains/README.md) holds the
+registry file, cross-language vectors and a second implementation in Python, and `test/domains.test.ts` pins them.
+
 Large inputs and Node 22 are checked by hand, never on every pull request:
 
 ```text

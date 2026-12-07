@@ -1,0 +1,82 @@
+{
+ "type": "walletwall.integrity.commitment-domain-registry",
+ "registryVersion": "0.2-draft.1",
+ "namespaces": [
+  {
+   "prefix": "walletwall.integrity/",
+   "owner": "WWIP",
+   "governance": "CLOSED",
+   "definedBy": "spec/INTEGRITY_PROFILE.md"
+  },
+  {
+   "prefix": "walletwall.quantum-lab/",
+   "owner": "QUANTUM_LAB",
+   "governance": "DELEGATED",
+   "definedBy": "Wallet-Wall/walletwall-quantum-lab"
+  },
+  {
+   "prefix": "walletwall.wallprint.attestation/",
+   "owner": "WALLPRINT",
+   "governance": "DELEGATED",
+   "definedBy": "spec/WALLPRINT_ATTESTATIONS.md"
+  },
+  {
+   "prefix": "walletwall.wallprint.governance-authorization/",
+   "owner": "WALLPRINT",
+   "governance": "DELEGATED",
+   "definedBy": "spec/WALLPRINT_ATTESTATIONS.md"
+  },
+  {
+   "prefix": "walletwall.wallprint.trust-checkpoint/",
+   "owner": "WALLPRINT",
+   "governance": "DELEGATED",
+   "definedBy": "spec/WALLPRINT_ATTESTATIONS.md"
+  }
+ ],
+ "tags": [
+  {
+   "tag": "walletwall.integrity/0.1/manifest",
+   "status": "ACTIVE",
+   "since": "0.1"
+  },
+  {
+   "tag": "walletwall.integrity/0.1/merkle-leaf",
+   "status": "RESERVED",
+   "since": "0.1"
+  },
+  {
+   "tag": "walletwall.integrity/0.1/merkle-node",
+   "status": "RESERVED",
+   "since": "0.1"
+  },
+  {
+   "tag": "walletwall.integrity/0.1/statement",
+   "status": "RESERVED",
+   "since": "0.1"
+  },
+  {
+   "tag": "walletwall.integrity/0.1/verification-receipt",
+   "status": "ACTIVE",
+   "since": "0.1"
+  }
+ ],
+ "reservedPrefixFamilies": [
+  {
+   "id": "rv-apd",
+   "owner": "RV_AUTHORIZATION_DESCRIPTOR",
+   "head": "rv",
+   "variable": "DECIMAL_DIGITS",
+   "tail": "-apd/",
+   "assigned": [
+    {
+     "number": "1",
+     "prefix": "rv1-apd/"
+    },
+    {
+     "number": "2",
+     "prefix": "rv2-apd/"
+    }
+   ]
+  }
+ ]
+}
