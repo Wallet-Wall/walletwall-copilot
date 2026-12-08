@@ -13,7 +13,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { DESIGNATION, DOES_NOT_ESTABLISH, EXIT, KEY_RULE_CHAINS, SELECTORS, SENTINEL, SLOTS, ZERO_ADDRESS } from "../src/core/vocabulary.ts";
 import { keccak256 } from "./support/keccak.ts";
-import { BLOCK, EXAMPLE_ACCOUNT, MARKER, SEL, SINGLETON, SLOT, exampleFiles } from "./support/world.ts";
+import { BLOCK, EXAMPLE_ACCOUNT, HASH, MARKER, SEL, SINGLETON, SLOT, exampleFiles } from "./support/world.ts";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const CORE = "packages/account-control/src/core";
@@ -21,7 +21,7 @@ const CLI = "scripts/account-control.ts";
 const EXAMPLE = "packages/account-control/examples/safe-2-of-3";
 const METHODS = ["eth_chainId", "eth_getBlockByNumber", "eth_getCode", "eth_getStorageAt", "eth_getTransactionCount", "eth_call"];
 /** The example's manifest identity, held here and not taken from the package. */
-const EXAMPLE_IDENTITY = "d13f6e199680368b5e06717b66470d461f24f3662d43fcdd79bca856d19ad44f3b12be331595d65f09e35b882d564a46b623a9412deb364b1e10b325f5099d51";
+const EXAMPLE_IDENTITY = "9cbd860641846c7aaaa7f6b6b9c6942ef2a5961a4a313b352f566d6c8f967983325d1ff7b3ea43cf2fd6bd2cd42540c61a0f49cba0da0f8fd25c3ff0d9a550e4";
 
 const read = (p: string): string => readFileSync(join(ROOT, p), "utf8");
 const list = (dir: string): string[] => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? list(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
@@ -54,13 +54,13 @@ describe("T-ACB static rules", () => {
     ...(FORBIDDEN_IN_CORE.test(code(text)) ? [`forbidden name ${FORBIDDEN_IN_CORE.exec(code(text))![0]}`] : []),
   ];
   const CLI_IMPORTS = ["node:fs", "../packages/account-control/src/core/assess.ts", "../packages/account-control/src/core/vocabulary.ts"];
-  const PROCESS_USES = /\bprocess\.(?:argv\.slice\(2\)|stdout\.on\("error"|stdout\.write\(|stderr\.write\(|exitCode\b)/g;
+  const PROCESS_USES = /\bprocess\.(?:argv\.slice\(2\)|stdout\.isTTY\b|stdout\.on\("error"|stdout\.write\(|stderr\.write\(|exitCode\b)/g;
   const cliViolations = (text: string): string[] => {
     const c = code(text);
     return [
       ...specifiers(text).filter((i) => !CLI_IMPORTS.includes(i)).map((i) => `import ${i}`),
-      ...(c.split("node:").length === 2 && c.includes('import { readFileSync, statSync } from "node:fs";') ? [] : ["one import of two names from node:fs, and no other built-in module"]),
-      ...[...c.matchAll(/\b\w+Sync\b/g)].map((m) => m[0]).filter((n) => n !== "readFileSync" && n !== "statSync").map((n) => `file function ${n}`),
+      ...(c.split("node:").length === 2 && c.includes('import { fstatSync, readFileSync, statSync } from "node:fs";') ? [] : ["one import of three reading names from node:fs, and no other built-in module"]),
+      ...[...c.matchAll(/\b\w+Sync\b/g)].map((m) => m[0]).filter((n) => !["fstatSync", "readFileSync", "statSync"].includes(n)).map((n) => `file function ${n}`),
       ...(/\bprocess\b/.test(c.replace(PROCESS_USES, "")) ? ["process used beyond the arguments, the two streams and the exit code"] : []),
       ...(/\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|require|eval|Function)\b|\bimport\s*\(/.test(c) ? ["forbidden name"] : []),
     ];
@@ -99,7 +99,7 @@ describe("T-ACB static rules", () => {
 });
 
 describe("T-ACB command line and example package", () => {
-  const subjectArgs = ["--chain", "1", "--account", EXAMPLE_ACCOUNT, "--block", BLOCK.toString(10)];
+  const subjectArgs = ["--chain", "1", "--account", EXAMPLE_ACCOUNT, "--block", BLOCK.toString(10), "--block-hash", HASH];
   const at = (name: string): string => `${EXAMPLE}/${name}`;
   const responses = ["--account-responses", at("account.response.json"), "--signer-responses", at("signers.response.json")];
 
@@ -108,15 +108,16 @@ describe("T-ACB command line and example package", () => {
     for (const [name, text] of Object.entries(expected)) assert.equal(read(at(name)), text, name);
     assert.deepEqual(list(EXAMPLE).map((f) => f.split("/").at(-1)).sort(), [...Object.keys(expected), "MANIFEST.wwip.identity.txt", "MANIFEST.wwip.json", "SHA512SUMS"].sort());
     const report = JSON.parse(read(at("report.json"))) as { assessment: { value: string; counts: Record<string, string> }; structure: { implementation: { comparison: string } } };
-    assert.deepEqual([report.assessment.value, report.assessment.counts["exposed"], report.assessment.counts["required"], report.structure.implementation.comparison], ["THRESHOLD_MET_BY_EXPOSED_KEYS", "2", "2", "MATCH"]);
+    assert.deepEqual([report.assessment.value, report.assessment.counts["inferredExposed"], report.assessment.counts["required"], report.structure.implementation.comparison], ["THRESHOLD_MET_BY_INFERRED_EXPOSURE", "2", "2", "MATCH"]);
     const text = read(at("report.txt")).split("\n");
-    assert.equal(text[0], `account ${EXAMPLE_ACCOUNT} on chain 1 at block 1000 (FINALIZED)`);
+    assert.equal(text[0], `account ${EXAMPLE_ACCOUNT} on chain 1 at block 1000 (FINALIZED, state read by block hash)`);
     assert.equal(text[1], "structure THRESHOLD_SIGNERS, 2 of 3 required");
-    assert.deepEqual(text.slice(2, 5), [`  signer 0x${"a".repeat(40)} SIGNATURE_EXPOSURE_OBSERVED (TRANSACTION_COUNT_ABOVE_ZERO)`, `  signer 0x${"b".repeat(40)} NO_OUTGOING_SIGNATURE_OBSERVED`, `  signer 0x${"c".repeat(40)} SIGNATURE_EXPOSURE_OBSERVED (TRANSACTION_COUNT_ABOVE_ZERO)`]);
-    assert.equal(text[5], "SIGNER_KEY_EXPOSURE THRESHOLD_MET_BY_EXPOSED_KEYS: 2 exposed, 2 required");
-    assert.equal(text[6], "limitations KEY_EXISTENCE_ASSUMED OTHER_CHAINS_NOT_EXAMINED SIGNATURES_INSIDE_OTHER_TRANSACTIONS_NOT_EXAMINED TRANSPORT_FIDELITY_NOT_VERIFIED");
-    assert.equal(text[7], `does not establish ${DOES_NOT_ESTABLISH.join(" ")}`);
-    assert.deepEqual(text.slice(8), [DESIGNATION, ""]);
+    assert.deepEqual(text.slice(2, 5), [`  signer 0x${"a".repeat(40)} EXPOSURE_INFERRED_FROM_STATE (TRANSACTION_COUNT_ABOVE_ZERO)`, `  signer 0x${"b".repeat(40)} TRANSACTION_COUNT_ZERO`, `  signer 0x${"c".repeat(40)} EXPOSURE_INFERRED_FROM_STATE (TRANSACTION_COUNT_ABOVE_ZERO)`]);
+    assert.equal(text[5], "SIGNER_KEY_EXPOSURE THRESHOLD_MET_BY_INFERRED_EXPOSURE: 2 inferred from account state, 2 required");
+    assert.equal(text[6], "evidence ACCOUNT_STATE_INFERENCE: no signature was read");
+    assert.equal(text[7], "limitations KEY_EXISTENCE_ASSUMED OTHER_CHAINS_NOT_EXAMINED SIGNATURES_INSIDE_OTHER_TRANSACTIONS_NOT_EXAMINED TRANSPORT_FIDELITY_NOT_VERIFIED");
+    assert.equal(text[8], `does not establish ${DOES_NOT_ESTABLISH.join(" ")}`);
+    assert.deepEqual(text.slice(9), [DESIGNATION, ""]);
   });
 
   test("T-ACB-07 the command line reproduces the example byte for byte: both plans, the report and its text form", () => {
@@ -133,7 +134,8 @@ describe("T-ACB command line and example package", () => {
   test("T-ACB-08 usage errors, missing files and refused inputs each have their exit code and write no report", () => {
     for (const args of [[], ["send"], ["plan"], ["plan", ...subjectArgs, "--json"], ["plan", ...subjectArgs, "--chain", "1"], ["plan", "--chain", "01", "--account", EXAMPLE_ACCOUNT, "--block", "1"],
       ["plan", ...subjectArgs, "--expect-singleton", SINGLETON], ["plan", ...subjectArgs, "--account-responses", "--json"], ["assess", ...subjectArgs], ["assess", ...subjectArgs, ...responses, "--url", "x"],
-      ["assess", ...subjectArgs, ...responses, "--expect-singleton", "0x12"], ["assess", ...subjectArgs, ...responses, "--json", "--json"]]) {
+      ["assess", ...subjectArgs, ...responses, "--expect-singleton", "0x12"], ["assess", ...subjectArgs, ...responses, "--json", "--json"],
+      ["plan", "--chain", "1", "--account", EXAMPLE_ACCOUNT, "--block", "1000", "--block-hash", "0x12"], ["plan", "--chain", "1", "--account", EXAMPLE_ACCOUNT, "--block", "1000", "--block-hash", HASH, "--block-hash", HASH]]) {
       const run = node([CLI, ...args]);
       assert.deepEqual([run.status, run.stdout], [EXIT.USAGE, ""], args.join(" "));
     }
@@ -169,6 +171,26 @@ describe("T-ACB command line and example package", () => {
     const status = await new Promise<number | null>((resolve) => child.on("close", (c) => resolve(c)));
     assert.deepEqual([status, stderr], [EXIT.OUTPUT_FAILED, ""]);
   });
+
+  test("T-ACB-13 a run whose output would be discarded is an output failure and not a success: the null device as standard output gives exit 73 and does nothing", () => {
+    const discarded = (args: readonly string[]): { status: number | null; stderr: string } => spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
+    for (const args of [["plan", ...subjectArgs], ["assess", ...subjectArgs, ...responses, "--json"], ["assess", ...subjectArgs, "--account-responses", at("absent.json"), "--signer-responses", at("absent.json")], ["--version"], ["send"]]) {
+      const run = discarded(args);
+      assert.deepEqual([run.status, run.stderr], [EXIT.OUTPUT_FAILED, "account-control: standard output is closed or discards what is written; nothing was done\n"], args[0]);
+    }
+    assert.equal(node([CLI, "plan", ...subjectArgs]).status, EXIT.OK, "control: a pipe is a destination");
+  });
+
+  test("T-ACB-14 a hexadecimal block number is the same block, and the answers of a plan by number are not answers to a plan by hash", () => {
+    const withoutHash = ["--chain", "1", "--account", EXAMPLE_ACCOUNT, "--block", "1000"];
+    assert.equal(node([CLI, "plan", ...withoutHash, "--block-hash", HASH]).stdout, read(at("account.request.json")));
+    assert.equal(node([CLI, "plan", "--chain", "1", "--account", EXAMPLE_ACCOUNT, "--block", "0x3e8", "--block-hash", HASH]).stdout, read(at("account.request.json")));
+    const byNumber = node([CLI, "plan", ...withoutHash]);
+    assert.equal(byNumber.status, EXIT.OK);
+    assert.ok(byNumber.stdout.includes('"0x3e8"]') && !byNumber.stdout.includes("blockHash") && read(at("account.request.json")).includes(`{"blockHash":"${HASH}","requireCanonical":true}`));
+    const mixed = node([CLI, "assess", ...withoutHash, ...responses]);
+    assert.deepEqual([mixed.status, mixed.stdout, mixed.stderr.startsWith("REFUSED RESPONSE_ID_UNEXPECTED (account stage)")], [EXIT.REFUSED, "", true]);
+  });
 });
 
 describe("T-ACB documents and synthetic inputs", () => {
@@ -178,11 +200,34 @@ describe("T-ACB documents and synthetic inputs", () => {
     assert.ok(readme.includes("**Status: experimental, pre-release and unaudited.**"));
     for (const id of DOES_NOT_ESTABLISH) assert.ok(readme.includes(`\`${id}\``), id);
     for (const m of METHODS) assert.ok(readme.includes(`\`${m}\``), m);
-    for (const v of ["THRESHOLD_MET_BY_EXPOSED_KEYS", "NOT_ESTABLISHED", "ADVERSARY_DERIVES_SECP256K1_PRIVATE_KEY_FROM_PUBLIC_KEY", "KEY_EXISTENCE_ASSUMED", "NO_CODE", "DELEGATED"]) assert.ok(readme.includes(v), v);
+    for (const v of ["THRESHOLD_MET_BY_INFERRED_EXPOSURE", "NOT_ESTABLISHED", "ADVERSARY_DERIVES_SECP256K1_PRIVATE_KEY_FROM_PUBLIC_KEY", "KEY_EXISTENCE_ASSUMED", "NO_CODE", "DELEGATED"]) assert.ok(readme.includes(v), v);
     assert.ok(readme.includes("There is no favourable value, on purpose."));
     assert.doesNotMatch(readme, /quantum[- ](?:safe|secure|proof|resistant)|post-quantum secur|guarantee|tamper-proof|risk[- ]free/i);
     assert.ok(readme.replace(/\s+/g, " ").includes("WalletWall is not affiliated with it"));
-    assert.doesNotMatch(readme, /SINGLE_KEY|OUTGOING_TRANSACTION\b/, "names the reader no longer uses");
+    assert.doesNotMatch(readme, /SINGLE_KEY|OUTGOING_TRANSACTION\b|SIGNATURE_EXPOSURE_OBSERVED|NO_OUTGOING_SIGNATURE_OBSERVED|THRESHOLD_MET_BY_EXPOSED_KEYS/, "names the reader no longer uses");
+    for (const v of ["ACCOUNT_STATE_INFERENCE", "EXPOSURE_INFERRED_FROM_STATE", "TRANSACTION_COUNT_ZERO", "STATE_READS_PINNED_BY_NUMBER", "BLOCK_HASH", "requireCanonical"]) assert.ok(readme.includes(v), v);
+    assert.ok(readme.includes("nothing here says that a\nsignature was observed or that a key exists"), "inference is kept apart from evidence of a signature");
+    assert.equal(readme.split("`--expect-singleton` takes").length, 2, "said once");
+    assert.ok(readme.replace(/\s+/g, " ").includes("It has no list or bulk mode, keeps nothing between runs, ranks nothing and publishes nothing."));
+  });
+
+  test("T-ACB-15 BOUNDARIES.md permits writing read-plan text and nothing more: every restriction it had is still there", () => {
+    const boundaries = read("BOUNDARIES.md");
+    for (const kept of [
+      "| Custody; accepting or transmitting funds | No tool, no network, no key material. Manifest test fails if a tool name matches transfer/send/approve. |",
+      "| Private-key or seed-phrase handling; signing | No crypto-signing code; skill instructs refusal; no tool accepts such fields (strict schemas). |",
+      "| Broadcasting; transaction construction | No network, no RPC execution; no transaction schema exists.",
+      "| Arbitrary RPC, HTTP fetch or SQL | The server imports no network or database module; lint and tests enforce it.",
+      "| Writing files, persisting queries or caching wallets | The server imports no filesystem module;",
+      "| Natural-person deanonymization or enrichment | No such data or tool;",
+    ]) assert.ok(boundaries.includes(kept), kept);
+    for (const added of [
+      "Writing a request is not sending it: the caller sends the requests with their own tool to a node of their choosing, and no code in this repository sends one.",
+      "names six read methods and no other: none submits, signs or constructs a transaction",
+      "takes no endpoint address or credential, and imports no network module",
+      "| Bulk targeting, address surveillance or public exposure rankings | The account-control reader takes one account per run from its caller",
+    ]) assert.ok(boundaries.includes(added), added);
+    assert.equal(boundaries.split("\n").filter((l) => l.startsWith("| ") && !l.startsWith("| ---") && !l.startsWith("| Forbidden")).length, 16, "fifteen rows as before, and one added");
   });
 
   test("T-ACB-12 every address in the package is synthetic: one digit repeated, the list marker or zero", () => {

@@ -54,6 +54,8 @@ export interface World {
   finalized: bigint | null;
   /** Set to make the node report another hash for its finalized block than the chain has at that height. */
   finalizedHash?: string;
+  /** False for a node that does not answer a state read that names its block by hash. */
+  hashPinning?: boolean;
   accounts: Record<string, Account>;
 }
 
@@ -115,6 +117,9 @@ function answer(w: World, r: RpcRequest): unknown {
     if (w.finalized === null) return FAIL;
     return w.finalizedHash === undefined ? header(w, w.finalized) : { ...header(w, w.finalized), hash: w.finalizedHash };
   }
+  // A state read is answered only for this chain's one block: by number at that height, or by exactly its hash with requireCanonical.
+  const at = p.at(-1);
+  if (typeof at === "string" ? at !== q(w.block) : w.hashPinning === false || JSON.stringify(at) !== JSON.stringify({ blockHash: w.hash, requireCanonical: true })) return FAIL;
   const target = r.method === "eth_call" ? (p[0] as { to: string }).to : (p[0] as string);
   const account = w.accounts[target] ?? {};
   if (r.method === "eth_getCode") return account.code ?? "0x";
@@ -141,8 +146,8 @@ export interface Session {
 }
 
 /** Both stages against one world, as a caller would run them: plan, answer, plan again, answer. */
-export function session(w: World, account: string, over: { chainId?: string; block?: bigint } = {}): Session {
-  const subject: Subject = { chainId: over.chainId ?? w.chainId.toString(10), account, block: over.block ?? BLOCK };
+export function session(w: World, account: string, over: { chainId?: string; block?: bigint; blockHash?: string | null } = {}): Session {
+  const subject: Subject = { chainId: over.chainId ?? w.chainId.toString(10), account, block: over.block ?? BLOCK, blockHash: over.blockHash === undefined ? w.hash : over.blockHash };
   const first = runPlan(subject, null);
   const accountResponse = respond(w, JSON.parse(first.stdout) as RpcRequest[]);
   const second = runPlan(subject, utf8(accountResponse));
@@ -157,8 +162,8 @@ export interface ReportView {
     otherPaths: { kind: string; address: string; code: string }[];
     implementation: { comparison: string; version: string; singleton: string | null } | null;
   };
-  assessment: { value: string; counts: Record<string, string | null>; limitations: string[]; doesNotEstablish: string[] };
-  subject: { finality: string };
+  assessment: { value: string; evidence: string; counts: Record<string, string | null>; limitations: string[]; doesNotEstablish: string[] };
+  subject: { finality: string; blockPinning: string };
   readings: { account: Record<string, string>; signers: Record<string, string> };
 }
 
@@ -169,7 +174,7 @@ export function report(s: Session, expectSingleton: string | null = null): Repor
   return JSON.parse(run.stdout) as ReportView;
 }
 
-export const assessWorld = (w: World, account: string, over: { chainId?: string; block?: bigint } = {}, expect: string | null = null): ReportView => report(session(w, account, over), expect);
+export const assessWorld = (w: World, account: string, over: { chainId?: string; block?: bigint; blockHash?: string | null } = {}, expect: string | null = null): ReportView => report(session(w, account, over), expect);
 
 /** One entry of an answers file changed, the rest kept. */
 export const editEntries = (text: string, edit: (e: Record<string, unknown>[]) => unknown): string => JSON.stringify(edit(JSON.parse(text) as Record<string, unknown>[]));

@@ -1,35 +1,40 @@
 /**
  * The signer key-exposure classification, the report, and the closed command line of scripts/account-control.ts.
  *
- * The classification compares the number of signers whose key the readings show exposed with the number the rule
- * requires. It has two values. THRESHOLD_MET_BY_EXPOSED_KEYS means the readings show at least that many. Everything
- * else is NOT_ESTABLISHED, whatever the reason: the readings cannot show that a key is unexposed, so there is no
- * favourable value, and an expectation the caller supplied and that did not hold is never passed over. Pure.
+ * The classification compares the number of signers for which the account state implies a signature on chain with
+ * the number the rule requires. It has two values. THRESHOLD_MET_BY_INFERRED_EXPOSURE means the state implies it for
+ * at least that many. Everything else is NOT_ESTABLISHED, whatever the reason: the state cannot show that a key has
+ * not signed, so there is no favourable value, and an expectation the caller supplied and that did not hold is never
+ * passed over. Every status is an inference from state; no signature is read and no key is seen. Pure.
  */
 
 import { canonicalize } from "../../../mcp/src/canonical.ts";
-import { address, decimal } from "./abi.ts";
+import { address, decimal, hexData, quantity } from "./abi.ts";
 import { accountPlan, type RpcRequest, type Subject } from "./plan.ts";
 import { readStructure, secondPlan, type Refusal, type Structure, type StructureRead } from "./read.ts";
 import {
-  ASSUMPTION, DESIGNATION, DOES_NOT_ESTABLISH, EXIT, KEY_RULE_CHAINS, REPORT_TYPE, REPORT_VERSION, TOOL,
-  type Exposure, type Finality, type KeyStatus, type Limitation,
+  ASSUMPTION, DESIGNATION, DOES_NOT_ESTABLISH, EVIDENCE_CLASS, EXIT, KEY_RULE_CHAINS, REPORT_TYPE, REPORT_VERSION, TOOL,
+  type Exposure, type Finality, type KeyStatus, type Limitation, type Pinning,
 } from "./vocabulary.ts";
 
 export interface Assessment {
   readonly classification: "SIGNER_KEY_EXPOSURE";
   readonly value: Exposure;
+  /** Every status rests on account state; no signature is read. */
+  readonly evidence: typeof EVIDENCE_CLASS;
   readonly assumption: typeof ASSUMPTION;
   /** `required` is null when no rule was read: a rule that was not read is never shown as zero. */
-  readonly counts: Readonly<Record<"signers" | "exposed" | "notObserved" | "contractSigners" | "notInferred" | "notRead", string>> & { readonly required: string | null };
+  readonly counts: Readonly<Record<"signers" | "inferredExposed" | "countZero" | "contractSigners" | "notInferred" | "notRead", string>> & { readonly required: string | null };
   readonly limitations: readonly Limitation[];
   readonly doesNotEstablish: readonly string[];
 }
 
 const PATH_LIMITATION = { MODULE: "MODULES_PRESENT", GUARD: "GUARD_PRESENT", MODULE_GUARD: "MODULE_GUARD_PRESENT", DELEGATE: "DELEGATE_PRESENT", FALLBACK_HANDLER: "FALLBACK_HANDLER_PRESENT" } as const;
 
-export function assess(chainId: string, finality: Finality, structure: Structure, expectationSupplied: boolean): Assessment {
+export function assess(chainId: string, pinning: Pinning, finality: Finality, structure: Structure, expectationSupplied: boolean): Assessment {
   const limits = new Set<Limitation>(["TRANSPORT_FIDELITY_NOT_VERIFIED"]);
+  // By number, a node whose chain reorganizes between or within the batches can answer from more than one block.
+  if (pinning === "BLOCK_NUMBER") limits.add("STATE_READS_PINNED_BY_NUMBER");
   if (finality === "UNFINALIZED") limits.add("BLOCK_NOT_FINALIZED");
   if (finality === "UNKNOWN_FINALITY") limits.add("FINALITY_NOT_READ");
   if (!KEY_RULE_CHAINS.includes(chainId)) limits.add("KEY_RULE_NOT_DEFINED_FOR_CHAIN");
@@ -37,8 +42,8 @@ export function assess(chainId: string, finality: Finality, structure: Structure
   if (structure.kind === "UNRECOGNIZED_CONTRACT") limits.add("CONTRACT_NOT_RECOGNIZED");
 
   const count = (status: KeyStatus): number => structure.signers.filter((s) => s.keyStatus === status).length;
-  const exposed = count("SIGNATURE_EXPOSURE_OBSERVED");
-  const notObserved = count("NO_OUTGOING_SIGNATURE_OBSERVED");
+  const exposed = count("EXPOSURE_INFERRED_FROM_STATE");
+  const notObserved = count("TRANSACTION_COUNT_ZERO");
   const contractSigners = count("CONTRACT_SIGNER");
   const notRead = count("NOT_READ");
   if (notRead > 0) limits.add("SIGNER_NOT_READ");
@@ -48,7 +53,7 @@ export function assess(chainId: string, finality: Finality, structure: Structure
     limits.add("SIGNATURES_INSIDE_OTHER_TRANSACTIONS_NOT_EXAMINED");
   }
   // A status read from an address without code presumes that a key controls the address at all.
-  if (structure.signers.some((s) => s.code === "NONE" && (s.keyStatus === "SIGNATURE_EXPOSURE_OBSERVED" || s.keyStatus === "NO_OUTGOING_SIGNATURE_OBSERVED"))) limits.add("KEY_EXISTENCE_ASSUMED");
+  if (structure.signers.some((s) => s.code === "NONE" && (s.keyStatus === "EXPOSURE_INFERRED_FROM_STATE" || s.keyStatus === "TRANSACTION_COUNT_ZERO"))) limits.add("KEY_EXISTENCE_ASSUMED");
   for (const p of structure.otherPaths) {
     limits.add(PATH_LIMITATION[p.kind]);
     if (p.code === "NOT_READ") limits.add("CONTROL_PATH_NOT_READ");
@@ -67,10 +72,11 @@ export function assess(chainId: string, finality: Finality, structure: Structure
   const met = required !== null && structure.signers.length > 0 && exposed >= required && !expectationUnmet;
   return {
     classification: "SIGNER_KEY_EXPOSURE",
-    value: met ? "THRESHOLD_MET_BY_EXPOSED_KEYS" : "NOT_ESTABLISHED",
+    value: met ? "THRESHOLD_MET_BY_INFERRED_EXPOSURE" : "NOT_ESTABLISHED",
+    evidence: EVIDENCE_CLASS,
     assumption: ASSUMPTION,
     counts: {
-      required: structure.required, signers: String(structure.signers.length), exposed: String(exposed), notObserved: String(notObserved),
+      required: structure.required, signers: String(structure.signers.length), inferredExposed: String(exposed), countZero: String(notObserved),
       contractSigners: String(contractSigners), notInferred: String(count("NOT_INFERRED")), notRead: String(notRead),
     },
     limitations: [...limits].sort(),
@@ -83,18 +89,19 @@ export interface Report {
   readonly reportVersion: typeof REPORT_VERSION;
   readonly tool: typeof TOOL;
   readonly designation: string;
-  readonly subject: { readonly chainId: string; readonly account: string; readonly block: StructureRead["block"]; readonly finality: Finality };
+  readonly subject: { readonly chainId: string; readonly account: string; readonly block: StructureRead["block"]; readonly blockPinning: Pinning; readonly finality: Finality };
   readonly structure: Structure;
   readonly assessment: Assessment;
   readonly readings: StructureRead["readings"];
 }
 
 export function buildReport(subject: Subject, read: StructureRead, expectationSupplied: boolean): Report {
+  const pinning: Pinning = subject.blockHash === null ? "BLOCK_NUMBER" : "BLOCK_HASH";
   return {
     type: REPORT_TYPE, reportVersion: REPORT_VERSION, tool: TOOL, designation: DESIGNATION,
-    subject: { chainId: subject.chainId, account: subject.account, block: read.block, finality: read.finality },
+    subject: { chainId: subject.chainId, account: subject.account, block: read.block, blockPinning: pinning, finality: read.finality },
     structure: read.structure,
-    assessment: assess(subject.chainId, read.finality, read.structure, expectationSupplied),
+    assessment: assess(subject.chainId, pinning, read.finality, read.structure, expectationSupplied),
     readings: read.readings,
   };
 }
@@ -103,11 +110,12 @@ export function buildReport(subject: Subject, read: StructureRead, expectationSu
 export function renderReport(r: Report): string {
   const s = r.structure;
   const lines = [
-    `account ${r.subject.account} on chain ${r.subject.chainId} at block ${r.subject.block.number} (${r.subject.finality})`,
+    `account ${r.subject.account} on chain ${r.subject.chainId} at block ${r.subject.block.number} (${r.subject.finality}, state read by ${r.subject.blockPinning === "BLOCK_HASH" ? "block hash" : "block number"})`,
     `structure ${s.kind}${s.required === null ? "" : `, ${s.required} of ${s.signers.length} required`}`,
     ...s.signers.map((x) => `  signer ${x.address} ${x.keyStatus}${x.basis === null ? "" : ` (${x.basis})`}`),
     ...s.otherPaths.map((x) => `  other path ${x.kind} ${x.address}`),
-    `${r.assessment.classification} ${r.assessment.value}: ${r.assessment.counts.exposed} exposed, ${r.assessment.counts.required === null ? "no rule read" : `${r.assessment.counts.required} required`}`,
+    `${r.assessment.classification} ${r.assessment.value}: ${r.assessment.counts.inferredExposed} inferred from account state, ${r.assessment.counts.required === null ? "no rule read" : `${r.assessment.counts.required} required`}`,
+    `evidence ${r.assessment.evidence}: no signature was read`,
     `limitations ${r.assessment.limitations.join(" ")}`,
     `does not establish ${r.assessment.doesNotEstablish.join(" ")}`,
     r.designation,
@@ -119,8 +127,8 @@ export function renderReport(r: Report): string {
 // The command line. Closed: an option outside the list, a repeated option or a missing value is a usage error.
 
 export const USAGE = [
-  "node scripts/account-control.ts plan --chain <id> --account <address> --block <number> [--account-responses <file>]",
-  "node scripts/account-control.ts assess --chain <id> --account <address> --block <number> --account-responses <file> --signer-responses <file>",
+  "node scripts/account-control.ts plan --chain <id> --account <address> --block <number> [--block-hash <hash>] [--account-responses <file>]",
+  "node scripts/account-control.ts assess --chain <id> --account <address> --block <number> [--block-hash <hash>] --account-responses <file> --signer-responses <file>",
   "                                      [--expect-singleton <address>] [--json]",
   "node scripts/account-control.ts --help | --version",
 ].join("\n");
@@ -131,7 +139,7 @@ export type Invocation =
   | { readonly kind: "plan"; readonly subject: Subject; readonly accountResponses: string | null }
   | { readonly kind: "assess"; readonly subject: Subject; readonly accountResponses: string; readonly signerResponses: string; readonly expectSingleton: string | null; readonly json: boolean };
 
-const VALUE_OPTIONS = ["--chain", "--account", "--block", "--account-responses", "--signer-responses", "--expect-singleton"] as const;
+const VALUE_OPTIONS = ["--chain", "--account", "--block", "--block-hash", "--account-responses", "--signer-responses", "--expect-singleton"] as const;
 
 export function parseCommandLine(argv: readonly string[]): Invocation {
   const usage = (message: string): Invocation => ({ kind: "usage", message });
@@ -154,9 +162,12 @@ export function parseCommandLine(argv: readonly string[]): Invocation {
   }
   const chain = decimal(values.get("--chain"));
   const account = address(values.get("--account"));
-  const block = decimal(values.get("--block"));
-  if (chain === null || account === null || block === null) return usage("--chain, --account and --block are required: a decimal chain id, a 20-byte address, a decimal block number");
-  const subject: Subject = { chainId: chain.toString(10), account, block };
+  const block = decimal(values.get("--block")) ?? quantity(values.get("--block"));
+  const hashValue = values.get("--block-hash");
+  const blockHash = hashValue === undefined ? null : hexData(hashValue);
+  if (hashValue !== undefined && blockHash?.length !== 66) return usage("--block-hash takes the 32-byte hash of the block");
+  if (chain === null || account === null || block === null) return usage("--chain, --account and --block are required: a decimal chain id, a 20-byte address, a block number");
+  const subject: Subject = { chainId: chain.toString(10), account, block, blockHash };
   const accountResponses = values.get("--account-responses") ?? null;
   const signerResponses = values.get("--signer-responses") ?? null;
   const expectValue = values.get("--expect-singleton");

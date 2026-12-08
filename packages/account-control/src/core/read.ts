@@ -84,6 +84,7 @@ function checkHeader(stage: Stage, subject: Subject, readings: Readings): { read
   const block = blockOf(valueOf(readings, readId(subject, subject.account, `${stage}.block`)));
   if (block === null) return refuse("BLOCK_NOT_READ", "");
   if (block.number !== subject.block) return refuse("BLOCK_NUMBER_MISMATCH", block.number.toString(10));
+  if (subject.blockHash !== null && block.hash !== subject.blockHash) return refuse("BLOCK_HASH_MISMATCH", "the node reports another block at this height");
   return { ok: true, hash: block.hash, timestamp: block.timestamp };
 }
 
@@ -112,7 +113,8 @@ function codeOf(value: unknown): { readonly kind: CodeKind; readonly delegate: s
 
 /**
  * The key rule. On a chain where it is defined, an address without code whose transaction count is above zero, or
- * an address whose code is an EIP-7702 delegation, is read as a key with a signature on chain. A count of zero shows
+ * an address whose code is an EIP-7702 delegation, is read as exposure inferred from state: if a key controls the address, a signature by it is on chain. No signature
+ * is read. A count of zero shows
  * only that no transaction from the address exists on this chain at this block. A delegation needs a count of at
  * least one (its authorization raised it), and no count exceeds the protocol's maximum; other pairs are not read.
  */
@@ -121,8 +123,8 @@ export function keyStatusOf(chainId: string, code: CodeKind, txCount: bigint | n
   if (code === "CONTRACT") return { keyStatus: "CONTRACT_SIGNER", basis: null };
   if (!KEY_RULE_CHAINS.includes(chainId)) return { keyStatus: "NOT_INFERRED", basis: null };
   if (txCount === null || txCount > MAX_TRANSACTION_COUNT) return { keyStatus: "NOT_READ", basis: null };
-  if (code === "DELEGATION") return txCount >= 1n ? { keyStatus: "SIGNATURE_EXPOSURE_OBSERVED", basis: "EIP7702_DELEGATION" } : { keyStatus: "NOT_READ", basis: null };
-  return txCount > 0n ? { keyStatus: "SIGNATURE_EXPOSURE_OBSERVED", basis: "TRANSACTION_COUNT_ABOVE_ZERO" } : { keyStatus: "NO_OUTGOING_SIGNATURE_OBSERVED", basis: null };
+  if (code === "DELEGATION") return txCount >= 1n ? { keyStatus: "EXPOSURE_INFERRED_FROM_STATE", basis: "EIP7702_DELEGATION" } : { keyStatus: "NOT_READ", basis: null };
+  return txCount > 0n ? { keyStatus: "EXPOSURE_INFERRED_FROM_STATE", basis: "TRANSACTION_COUNT_ABOVE_ZERO" } : { keyStatus: "TRANSACTION_COUNT_ZERO", basis: null };
 }
 
 export type ModuleList = "COMPLETE" | "INCOMPLETE" | "NOT_READ" | "NOT_APPLICABLE";

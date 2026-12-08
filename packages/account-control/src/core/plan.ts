@@ -8,9 +8,16 @@
  * address read and the reading. Answers taken for another chain, block, account or signer therefore carry ids the
  * plan does not contain and are refused, instead of being read as answers to this plan.
  *
- * Every state read names the same block by number; the one exception asks which block the node reports as
- * finalized. Each stage also reads the planned block's header, and the reader refuses two stages whose block hashes
- * differ, so answers from two forks are never combined. Pure.
+ * Which block a state read is about depends on how it names the block:
+ *  - by hash (EIP-1898, with `requireCanonical`), when the caller gives the block's hash. The node then answers
+ *    about that one block or with an error, whatever its chain does between or within the batches, so every state
+ *    answer of both stages is about the same block. This is the form to prefer.
+ *  - by number, otherwise. The node answers about whichever block it has at that height when each request arrives.
+ *    If its chain reorganizes meanwhile, answers of one plan can come from different blocks. The header each stage
+ *    also reads shows the block the node had at that height at one moment; comparing the two headers narrows the
+ *    gap and does not close it. A report made from such reads says so (STATE_READS_PINNED_BY_NUMBER).
+ * Each stage reads the block's header by number in both forms, and one request asks which block the node reports as
+ * finalized; neither is a state read. Pure.
  */
 
 import { padAddress, padUint, toQuantity } from "./abi.ts";
@@ -21,8 +28,10 @@ export interface Subject {
   readonly chainId: string;
   /** The account, lower case. */
   readonly account: string;
-  /** The block every reading is taken at. */
+  /** The height of the block every reading is taken at. */
   readonly block: bigint;
+  /** The hash of that block, to pin the state reads to it, or null to name the block by number. */
+  readonly blockHash: string | null;
 }
 
 export interface RpcRequest {
@@ -32,40 +41,44 @@ export interface RpcRequest {
   readonly params: readonly unknown[];
 }
 
-/** The id of one reading: chain, block, the address read and the reading's name. */
-export const readId = (subject: Subject, address: string, name: string): string => `${subject.chainId}/${subject.block.toString(10)}/${address}/${name}`;
+/** The id of one reading: chain, block (its height, and its hash when the reads are pinned to it), the address read and the reading's name. */
+export const readId = (subject: Subject, address: string, name: string): string =>
+  `${subject.chainId}/${subject.block.toString(10)}${subject.blockHash === null ? "" : `@${subject.blockHash}`}/${address}/${name}`;
+
+/** How a state read names its block: by hash where the caller gave one, by number otherwise. */
+const stateBlock = (subject: Subject): unknown => (subject.blockHash === null ? toQuantity(subject.block) : { blockHash: subject.blockHash, requireCanonical: true });
 
 const request = (id: string, method: ReadMethod, params: readonly unknown[]): RpcRequest => ({ jsonrpc: "2.0", id, method, params });
 
 /** A call object carries the target and the call data and nothing else: no sender, value, gas or fee. */
-const call = (id: string, to: string, data: string, block: string): RpcRequest => request(id, "eth_call", [{ data, to }, block]);
+const call = (id: string, to: string, data: string, at: unknown): RpcRequest => request(id, "eth_call", [{ data, to }, at]);
 
-function header(subject: Subject, stage: Stage, block: string): RpcRequest[] {
+function header(subject: Subject, stage: Stage): RpcRequest[] {
   return [
     request(readId(subject, subject.account, `${stage}.chain`), "eth_chainId", []),
-    request(readId(subject, subject.account, `${stage}.block`), "eth_getBlockByNumber", [block, false]),
+    request(readId(subject, subject.account, `${stage}.block`), "eth_getBlockByNumber", [toQuantity(subject.block), false]),
   ];
 }
 
 /** Stage one: what the account is and, where it answers the Safe read interface, its signers, rule and other control paths. */
 export function accountPlan(subject: Subject): RpcRequest[] {
-  const block = toQuantity(subject.block);
+  const at = stateBlock(subject);
   const a = subject.account;
   const id = (name: string): string => readId(subject, a, name);
   const modulesPage = `${SELECTORS["getModulesPaginated(address,uint256)"]}${padAddress(SENTINEL)}${padUint(BigInt(LIMITS.modulePage))}`;
   return [
-    ...header(subject, "account", block),
+    ...header(subject, "account"),
     request(id("account.finalized"), "eth_getBlockByNumber", ["finalized", false]),
-    request(id("code"), "eth_getCode", [a, block]),
-    request(id("txCount"), "eth_getTransactionCount", [a, block]),
-    request(id("singleton"), "eth_getStorageAt", [a, SINGLETON_SLOT, block]),
-    call(id("version"), a, SELECTORS["VERSION()"], block),
-    call(id("owners"), a, SELECTORS["getOwners()"], block),
-    call(id("threshold"), a, SELECTORS["getThreshold()"], block),
-    call(id("modules"), a, modulesPage, block),
-    request(id("guard"), "eth_getStorageAt", [a, SLOTS["guard_manager.guard.address"], block]),
-    request(id("moduleGuard"), "eth_getStorageAt", [a, SLOTS["module_manager.module_guard.address"], block]),
-    request(id("fallbackHandler"), "eth_getStorageAt", [a, SLOTS["fallback_manager.handler.address"], block]),
+    request(id("code"), "eth_getCode", [a, at]),
+    request(id("txCount"), "eth_getTransactionCount", [a, at]),
+    request(id("singleton"), "eth_getStorageAt", [a, SINGLETON_SLOT, at]),
+    call(id("version"), a, SELECTORS["VERSION()"], at),
+    call(id("owners"), a, SELECTORS["getOwners()"], at),
+    call(id("threshold"), a, SELECTORS["getThreshold()"], at),
+    call(id("modules"), a, modulesPage, at),
+    request(id("guard"), "eth_getStorageAt", [a, SLOTS["guard_manager.guard.address"], at]),
+    request(id("moduleGuard"), "eth_getStorageAt", [a, SLOTS["module_manager.module_guard.address"], at]),
+    request(id("fallbackHandler"), "eth_getStorageAt", [a, SLOTS["fallback_manager.handler.address"], at]),
   ];
 }
 
@@ -74,12 +87,12 @@ export function accountPlan(subject: Subject): RpcRequest[] {
  * An address that is several paths at once (a module that is also the guard) is asked about once.
  */
 export function signersPlan(subject: Subject, signers: readonly string[], paths: readonly string[]): RpcRequest[] {
-  const block = toQuantity(subject.block);
-  const out = header(subject, "signers", block);
+  const at = stateBlock(subject);
+  const out = header(subject, "signers");
   for (const s of signers) {
-    out.push(request(readId(subject, s, "signer.code"), "eth_getCode", [s, block]));
-    out.push(request(readId(subject, s, "signer.txCount"), "eth_getTransactionCount", [s, block]));
+    out.push(request(readId(subject, s, "signer.code"), "eth_getCode", [s, at]));
+    out.push(request(readId(subject, s, "signer.txCount"), "eth_getTransactionCount", [s, at]));
   }
-  for (const p of new Set(paths)) out.push(request(readId(subject, p, "path.code"), "eth_getCode", [p, block]));
+  for (const p of new Set(paths)) out.push(request(readId(subject, p, "path.code"), "eth_getCode", [p, at]));
   return out;
 }

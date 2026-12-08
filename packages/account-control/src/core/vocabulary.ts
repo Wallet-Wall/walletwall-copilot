@@ -2,7 +2,8 @@
  * Closed vocabularies, constants and limits of the account-control reader. Experimental, pre-release and unaudited.
  *
  * The reader answers one question from readings its caller supplies: which signers control an account, what rule
- * combines them, and for how many of them a signature made with their key is already on chain. It holds no key, opens
+ * combines them, and for how many of them account state implies that a signature by their key is on chain. It reads no
+ * signature and cannot show that a key controls an address at all. It holds no key, opens
  * no connection, and never says that a key is unexposed: a key not observed here may be revealed somewhere this
  * evidence does not look. Pure.
  */
@@ -82,10 +83,11 @@ export type StructureKind = "NO_CODE" | "DELEGATED" | "THRESHOLD_SIGNERS" | "UNR
 export type CodeKind = "NONE" | "DELEGATION" | "CONTRACT" | "NOT_READ";
 
 /**
- * What the readings show about one signer's key. The first two names are the ones WalletWall's hosted wallet facts
- * already use, in upper case.
+ * What the account state implies about one signer. Every value is a statement about state that was read, never about
+ * a signature that was seen: EXPOSURE_INFERRED_FROM_STATE says that, if a key controls the address, a signature by it
+ * is on chain; TRANSACTION_COUNT_ZERO says only that the count is zero.
  */
-export type KeyStatus = "SIGNATURE_EXPOSURE_OBSERVED" | "NO_OUTGOING_SIGNATURE_OBSERVED" | "CONTRACT_SIGNER" | "NOT_INFERRED" | "NOT_READ";
+export type KeyStatus = "EXPOSURE_INFERRED_FROM_STATE" | "TRANSACTION_COUNT_ZERO" | "CONTRACT_SIGNER" | "NOT_INFERRED" | "NOT_READ";
 
 /** The observation a status rests on, named as what was read and not as what is concluded from it. */
 export type KeyBasis = "TRANSACTION_COUNT_ABOVE_ZERO" | "EIP7702_DELEGATION" | null;
@@ -93,10 +95,10 @@ export type KeyBasis = "TRANSACTION_COUNT_ABOVE_ZERO" | "EIP7702_DELEGATION" | n
 export type PathKind = "MODULE" | "DELEGATE" | "GUARD" | "MODULE_GUARD" | "FALLBACK_HANDLER";
 
 /** The classification has no favourable value: the readings can show exposure, never its absence. */
-export type Exposure = "THRESHOLD_MET_BY_EXPOSED_KEYS" | "NOT_ESTABLISHED";
+export type Exposure = "THRESHOLD_MET_BY_INFERRED_EXPOSURE" | "NOT_ESTABLISHED";
 
 export type Limitation =
-  | "TRANSPORT_FIDELITY_NOT_VERIFIED" | "BLOCK_NOT_FINALIZED" | "FINALITY_NOT_READ" | "KEY_RULE_NOT_DEFINED_FOR_CHAIN"
+  | "TRANSPORT_FIDELITY_NOT_VERIFIED" | "STATE_READS_PINNED_BY_NUMBER" | "BLOCK_NOT_FINALIZED" | "FINALITY_NOT_READ" | "KEY_RULE_NOT_DEFINED_FOR_CHAIN"
   | "STRUCTURE_NOT_READ" | "CONTRACT_NOT_RECOGNIZED" | "IMPLEMENTATION_NOT_COMPARED" | "IMPLEMENTATION_DIFFERS_FROM_EXPECTED"
   | "SIGNER_NOT_READ" | "CONTRACT_SIGNER_NOT_READ" | "OTHER_CHAINS_NOT_EXAMINED" | "SIGNATURES_INSIDE_OTHER_TRANSACTIONS_NOT_EXAMINED"
   | "MODULES_PRESENT" | "MODULE_LIST_INCOMPLETE" | "MODULES_NOT_READ" | "GUARD_PRESENT" | "MODULE_GUARD_PRESENT" | "DELEGATE_PRESENT"
@@ -104,11 +106,21 @@ export type Limitation =
 
 /** Fixed statement identifiers of what no report establishes. Every report lists all of them. */
 export const DOES_NOT_ESTABLISH = [
-  "N_ABSENCE_OF_EXPOSURE", "N_ADVERSARY_CAPABILITY", "N_ASSET_OR_VALUE", "N_GENUINE_IMPLEMENTATION", "N_OTHER_CONTROL_PATHS", "N_SIGNER_IDENTITY", "N_SIGNER_KEY_EXISTS", "N_TRANSPORT_FIDELITY",
+  "N_ABSENCE_OF_EXPOSURE", "N_ADVERSARY_CAPABILITY", "N_ASSET_OR_VALUE", "N_DIRECT_SIGNATURE_EVIDENCE", "N_GENUINE_IMPLEMENTATION", "N_OTHER_CONTROL_PATHS", "N_SIGNER_IDENTITY", "N_SIGNER_KEY_EXISTS", "N_TRANSPORT_FIDELITY",
 ] as const;
 
 /** The one assumption under which an exposed key matters; the report names it and makes no claim about it. */
 export const ASSUMPTION = "ADVERSARY_DERIVES_SECP256K1_PRIVATE_KEY_FROM_PUBLIC_KEY";
+
+/**
+ * The class of evidence every status of this reader rests on. The reader reads account state and no signature, so a
+ * status is an inference from that state on the stated condition that a key controls the address. Evidence that a
+ * signature was read is another class; this reader never reports it.
+ */
+export const EVIDENCE_CLASS = "ACCOUNT_STATE_INFERENCE";
+
+/** How the state reads named their block: by its hash, so that every answer is about one block, or by its number. */
+export type Pinning = "BLOCK_HASH" | "BLOCK_NUMBER";
 
 /** Why a set of inputs was refused before any report was made. */
 export type RefusalCode =

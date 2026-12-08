@@ -21,7 +21,7 @@ const [A, B, C] = [addr("a"), addr("b"), addr("c")];
 const W = (n: number): string => n.toString(16).padStart(64, "0");
 const AW = (a: string): string => a.slice(2).padStart(64, "0");
 /** An id as the plans spell it: chain, block, the address read, the reading. */
-const id = (s: Subject, a: string, name: string): string => `${s.chainId}/${s.block.toString(10)}/${a}/${name}`;
+const id = (s: Subject, a: string, name: string): string => `${s.chainId}/${s.block.toString(10)}${s.blockHash === null ? "" : `@${s.blockHash}`}/${a}/${name}`;
 const METHODS = ["eth_chainId", "eth_getBlockByNumber", "eth_getCode", "eth_getStorageAt", "eth_getTransactionCount", "eth_call"];
 
 /** A 2-of-3 Safe whose three signers have the given accounts. */
@@ -69,7 +69,7 @@ describe("T-AC decoding is exact", () => {
 });
 
 describe("T-AC plans", () => {
-  const subject: Subject = { chainId: "1", account: SAFE, block: BLOCK };
+  const subject: Subject = { chainId: "1", account: SAFE, block: BLOCK, blockHash: null };
   const M = addr("1");
   const plans: RpcRequest[][] = [accountPlan(subject), signersPlan(subject, [A, B], [M, C, M])];
 
@@ -109,32 +109,35 @@ describe("T-AC structure and classification", () => {
   test("T-AC-04 a 2-of-3 with every signer exposed meets the threshold; with one exposed it is not established", () => {
     const met = assessWorld(safeWorld(ALL_EXPOSED), SAFE);
     assert.deepEqual([met.structure.kind, met.structure.adapter], ["THRESHOLD_SIGNERS", "safe"]);
-    assert.deepEqual(met.structure.signers.map((s) => [s.address, s.keyStatus, s.basis]), [A, B, C].map((a) => [a, "SIGNATURE_EXPOSURE_OBSERVED", "TRANSACTION_COUNT_ABOVE_ZERO"]));
+    assert.deepEqual(met.structure.signers.map((s) => [s.address, s.keyStatus, s.basis]), [A, B, C].map((a) => [a, "EXPOSURE_INFERRED_FROM_STATE", "TRANSACTION_COUNT_ABOVE_ZERO"]));
     assert.deepEqual(met.structure.signers.map((s) => s.outgoingTransactions), ["4", "1", "9"]);
-    assert.equal(met.assessment.value, "THRESHOLD_MET_BY_EXPOSED_KEYS");
-    assert.deepEqual(met.assessment.counts, { required: "2", signers: "3", exposed: "3", notObserved: "0", contractSigners: "0", notInferred: "0", notRead: "0" });
+    assert.equal(met.assessment.value, "THRESHOLD_MET_BY_INFERRED_EXPOSURE");
+    assert.deepEqual(met.assessment.counts, { required: "2", signers: "3", inferredExposed: "3", countZero: "0", contractSigners: "0", notInferred: "0", notRead: "0" });
     assert.deepEqual(met.assessment.limitations, ["IMPLEMENTATION_NOT_COMPARED", "KEY_EXISTENCE_ASSUMED", "TRANSPORT_FIDELITY_NOT_VERIFIED"]);
     assert.deepEqual(met.assessment.doesNotEstablish, [...DOES_NOT_ESTABLISH]);
-    assert.equal(DOES_NOT_ESTABLISH.length, 8);
+    assert.equal(DOES_NOT_ESTABLISH.length, 9);
+    assert.equal(met.assessment.evidence, "ACCOUNT_STATE_INFERENCE");
+    for (const n of ["N_DIRECT_SIGNATURE_EVIDENCE", "N_SIGNER_KEY_EXISTS"]) assert.ok(JSON.stringify(met.assessment.doesNotEstablish).includes(`"${n}"`), n);
+    assert.doesNotMatch(JSON.stringify(met), /OBSERVED|EXPOSED_KEYS|"exposed"/, "no name says that a signature was seen or that a key exists");
     assert.equal(met.subject.finality, "FINALIZED");
 
     const one = assessWorld(safeWorld([eoa(4n), eoa(0n), eoa(0n)]), SAFE);
     assert.equal(one.assessment.value, "NOT_ESTABLISHED");
-    assert.deepEqual([one.assessment.counts["exposed"], one.assessment.counts["notObserved"]], ["1", "2"]);
+    assert.deepEqual([one.assessment.counts["inferredExposed"], one.assessment.counts["countZero"]], ["1", "2"]);
     for (const l of ["OTHER_CHAINS_NOT_EXAMINED", "SIGNATURES_INSIDE_OTHER_TRANSACTIONS_NOT_EXAMINED", "KEY_EXISTENCE_ASSUMED"]) assert.ok(one.assessment.limitations.includes(l), l);
   });
 
   test("T-AC-05 a delegated signer is exposed by its delegation; a contract signer is recorded and not counted", () => {
     const r = assessWorld(safeWorld([eoa(2n), delegated(addr("9")), contract()]), SAFE);
     assert.deepEqual(r.structure.signers.map((s) => [s.keyStatus, s.basis, s.code]), [
-      ["SIGNATURE_EXPOSURE_OBSERVED", "TRANSACTION_COUNT_ABOVE_ZERO", "NONE"], ["SIGNATURE_EXPOSURE_OBSERVED", "EIP7702_DELEGATION", "DELEGATION"], ["CONTRACT_SIGNER", null, "CONTRACT"],
+      ["EXPOSURE_INFERRED_FROM_STATE", "TRANSACTION_COUNT_ABOVE_ZERO", "NONE"], ["EXPOSURE_INFERRED_FROM_STATE", "EIP7702_DELEGATION", "DELEGATION"], ["CONTRACT_SIGNER", null, "CONTRACT"],
     ]);
-    assert.equal(r.assessment.value, "THRESHOLD_MET_BY_EXPOSED_KEYS");
+    assert.equal(r.assessment.value, "THRESHOLD_MET_BY_INFERRED_EXPOSURE");
     assert.ok(r.assessment.limitations.includes("CONTRACT_SIGNER_NOT_READ"));
     const below = assessWorld(safeWorld([eoa(2n), contract(), contract()]), SAFE);
     assert.equal(below.assessment.value, "NOT_ESTABLISHED", "two contract signers never count as exposed");
     const noAssumption = assessWorld(safeWorld([delegated(addr("9")), delegated(addr("9")), contract()]), SAFE);
-    assert.deepEqual([noAssumption.assessment.value, noAssumption.assessment.limitations.includes("KEY_EXISTENCE_ASSUMED")], ["THRESHOLD_MET_BY_EXPOSED_KEYS", false], "a delegation is itself a signature by the key");
+    assert.deepEqual([noAssumption.assessment.value, noAssumption.assessment.limitations.includes("KEY_EXISTENCE_ASSUMED")], ["THRESHOLD_MET_BY_INFERRED_EXPOSURE", false], "a delegation is itself a signature by the key");
   });
 
   test("T-AC-06 modules, guards and a fallback handler are other control paths, each named as a limitation; what could not be read is said", () => {
@@ -172,15 +175,15 @@ describe("T-AC structure and classification", () => {
 
   test("T-AC-07 an address without code is one presumed signer with a rule of one; a delegated address names its delegate", () => {
     const sent = assessWorld(world({ [A]: eoa(5n) }), A);
-    assert.deepEqual([sent.structure.kind, sent.structure.adapter, sent.structure.required, sent.structure.signers.length, sent.assessment.value], ["NO_CODE", "address", "1", 1, "THRESHOLD_MET_BY_EXPOSED_KEYS"]);
+    assert.deepEqual([sent.structure.kind, sent.structure.adapter, sent.structure.required, sent.structure.signers.length, sent.assessment.value], ["NO_CODE", "address", "1", 1, "THRESHOLD_MET_BY_INFERRED_EXPOSURE"]);
     assert.equal(sent.structure.implementation, null);
     assert.ok(sent.assessment.limitations.includes("KEY_EXISTENCE_ASSUMED"));
     const quiet = assessWorld(world({ [A]: eoa(0n) }), A);
-    assert.deepEqual([quiet.structure.signers[0]!.keyStatus, quiet.assessment.value], ["NO_OUTGOING_SIGNATURE_OBSERVED", "NOT_ESTABLISHED"]);
+    assert.deepEqual([quiet.structure.signers[0]!.keyStatus, quiet.assessment.value], ["TRANSACTION_COUNT_ZERO", "NOT_ESTABLISHED"]);
     const d = assessWorld(world({ [A]: delegated(addr("9")) }), A);
     assert.equal(d.structure.kind, "DELEGATED");
     assert.deepEqual(d.structure.otherPaths, [{ kind: "DELEGATE", address: addr("9"), code: "NONE" }]);
-    assert.equal(d.assessment.value, "THRESHOLD_MET_BY_EXPOSED_KEYS");
+    assert.equal(d.assessment.value, "THRESHOLD_MET_BY_INFERRED_EXPOSURE");
     assert.ok(d.assessment.limitations.includes("DELEGATE_PRESENT") && !d.assessment.limitations.includes("KEY_EXISTENCE_ASSUMED"));
 
     const long = assessWorld(world({ [A]: { code: `0xef0100${"d1".repeat(21)}`, txCount: 1n } }), A);
@@ -212,7 +215,7 @@ describe("T-AC structure and classification", () => {
   });
 
   test("T-AC-09 outside the chains the key rule is defined on, the structure is read and no key status is inferred", () => {
-    for (const chain of ["1", "11155111", "17000", "560048"]) assert.equal(keyStatusOf(chain, "NONE", 1n).keyStatus, "SIGNATURE_EXPOSURE_OBSERVED", chain);
+    for (const chain of ["1", "11155111", "17000", "560048"]) assert.equal(keyStatusOf(chain, "NONE", 1n).keyStatus, "EXPOSURE_INFERRED_FROM_STATE", chain);
     const r = assessWorld(safeWorld([eoa(4n), delegated(addr("9")), contract()], {}, { chainId: 10n }), SAFE);
     assert.equal(r.structure.kind, "THRESHOLD_SIGNERS");
     assert.deepEqual(r.structure.signers.map((s) => s.keyStatus), ["NOT_INFERRED", "NOT_INFERRED", "CONTRACT_SIGNER"], "neither a count nor a delegation is read as exposure there");
@@ -223,7 +226,7 @@ describe("T-AC structure and classification", () => {
 
   test("T-AC-10 a reading without a value is never read as zero, and a reading that cannot be true is not read", () => {
     const r = assessWorld(safeWorld([eoa(4n), { code: "0x", txCount: FAIL }, eoa(0n)]), SAFE);
-    assert.deepEqual(r.structure.signers.map((s) => s.keyStatus), ["SIGNATURE_EXPOSURE_OBSERVED", "NOT_READ", "NO_OUTGOING_SIGNATURE_OBSERVED"]);
+    assert.deepEqual(r.structure.signers.map((s) => s.keyStatus), ["EXPOSURE_INFERRED_FROM_STATE", "NOT_READ", "TRANSACTION_COUNT_ZERO"]);
     assert.equal(r.assessment.value, "NOT_ESTABLISHED");
     assert.ok(r.assessment.limitations.includes("SIGNER_NOT_READ"));
 
@@ -232,7 +235,7 @@ describe("T-AC structure and classification", () => {
     assert.equal(r.readings.signers[sid(B, "signer.txCount")], "ERROR");
     const dropped = editEntries(s.signersResponse, (e) => e.filter((x) => x["id"] !== sid(B, "signer.txCount") && x["id"] !== sid(C, "signer.code")));
     const d = report({ ...s, signersResponse: dropped });
-    assert.deepEqual(d.structure.signers.map((x) => x.keyStatus), ["SIGNATURE_EXPOSURE_OBSERVED", "NOT_READ", "NOT_READ"]);
+    assert.deepEqual(d.structure.signers.map((x) => x.keyStatus), ["EXPOSURE_INFERRED_FROM_STATE", "NOT_READ", "NOT_READ"]);
     assert.deepEqual([d.readings.signers[sid(B, "signer.txCount")], d.assessment.value], ["NO_RESULT", "NOT_ESTABLISHED"]);
     const nulled = editEntries(s.signersResponse, (e) => e.map((x) => (x["id"] === sid(A, "signer.code") ? { ...x, result: null } : x)));
     const n = report({ ...s, signersResponse: nulled });
@@ -240,7 +243,7 @@ describe("T-AC structure and classification", () => {
     assert.equal(keyStatusOf("1", "NONE", null).keyStatus, "NOT_READ");
 
     const max = 18446744073709551615n;
-    assert.equal(keyStatusOf("1", "NONE", max).keyStatus, "SIGNATURE_EXPOSURE_OBSERVED");
+    assert.equal(keyStatusOf("1", "NONE", max).keyStatus, "EXPOSURE_INFERRED_FROM_STATE");
     assert.equal(keyStatusOf("1", "NONE", max + 1n).keyStatus, "NOT_READ", "no account has a count above the protocol's maximum");
     assert.equal(assessWorld(safeWorld([eoa(4n), eoa(max + 1n), eoa(0n)]), SAFE).assessment.value, "NOT_ESTABLISHED");
     for (const spelling of ["0X7", "0x07", 7]) {
@@ -272,7 +275,7 @@ describe("T-AC structure and classification", () => {
   test("T-AC-12 an expected implementation holds only on a match; one that fails is never passed over", () => {
     const w = safeWorld(ALL_EXPOSED);
     const match = assessWorld(w, SAFE, {}, SINGLETON);
-    assert.deepEqual([match.structure.implementation!.comparison, match.assessment.value], ["MATCH", "THRESHOLD_MET_BY_EXPOSED_KEYS"]);
+    assert.deepEqual([match.structure.implementation!.comparison, match.assessment.value], ["MATCH", "THRESHOLD_MET_BY_INFERRED_EXPOSURE"]);
     assert.ok(!match.assessment.limitations.includes("IMPLEMENTATION_NOT_COMPARED"));
     const other = assessWorld(w, SAFE, {}, addr("7"));
     assert.deepEqual([other.structure.implementation!.comparison, other.assessment.value], ["DIFFERENT", "NOT_ESTABLISHED"]);
@@ -299,8 +302,8 @@ describe("T-AC structure and classification", () => {
         for (let k = 1; k <= n; k++) {
           accounts[SAFE] = safeAccount({ owners: owners.slice(0, n), threshold: BigInt(k) });
           const r = assessWorld(world(accounts), SAFE);
-          assert.equal(r.assessment.value, exposed >= k ? "THRESHOLD_MET_BY_EXPOSED_KEYS" : "NOT_ESTABLISHED", `${n} signers, combination ${combo}, ${k} required`);
-          assert.equal(r.assessment.counts["exposed"], String(exposed));
+          assert.equal(r.assessment.value, exposed >= k ? "THRESHOLD_MET_BY_INFERRED_EXPOSURE" : "NOT_ESTABLISHED", `${n} signers, combination ${combo}, ${k} required`);
+          assert.equal(r.assessment.counts["inferredExposed"], String(exposed));
           cases++;
         }
       }
@@ -356,7 +359,9 @@ describe("T-AC refusals", () => {
     refusedWith(assessBytes(good, undefined, editSigners(withResult(gid(SAFE, "signers.block"), (r) => ({ ...r, number: "0x3e9" })))), "BLOCK_NUMBER_MISMATCH", "signers");
     refusedWith(assessBytes(good, editAccount(withResult(gid(SAFE, "account.block"), (r) => ({ ...r, hash: "0xb1b1" })))), "BLOCK_NOT_READ", "account");
     refusedWith(assessBytes(good, editAccount(withResult(gid(SAFE, "account.block"), (r) => ({ number: r["number"], hash: r["hash"] })))), "BLOCK_NOT_READ", "account");
-    refusedWith(assessBytes(good, undefined, utf8(session({ ...w, hash: OTHER_HASH }, SAFE).signersResponse)), "BLOCK_HASH_MISMATCH", "signers");
+    refusedWith(assessBytes(good, undefined, utf8(respond({ ...w, hash: OTHER_HASH }, JSON.parse(good.signersRequest) as RpcRequest[]))), "BLOCK_HASH_MISMATCH", "signers");
+    const byNumber = session(w, SAFE, { blockHash: null });
+    refusedWith(assessBytes(byNumber, undefined, utf8(session({ ...w, hash: OTHER_HASH }, SAFE, { blockHash: null }).signersResponse)), "BLOCK_HASH_MISMATCH", "signers");
     refusedWith(assessBytes(good, undefined, editSigners(withResult(gid(SAFE, "signers.block"), (r) => ({ ...r, hash: `${HASH.slice(0, -1)}2` })))), "BLOCK_HASH_MISMATCH", "signers");
     refusedWith(runPlan(good.subject, utf8("[]")), "CHAIN_NOT_READ", "account");
   });
@@ -398,5 +403,36 @@ describe("T-AC refusals", () => {
     refusedWith(assessBytes(good, utf8(deep(12))), "RESPONSE_MALFORMED");
     assert.equal(hexData(`0x${"0".repeat(262144)}`)?.length, 262146);
     assert.equal(hexData(`0x${"0".repeat(262146)}`), null);
+  });
+
+  test("T-AC-20 state reads are pinned to one block by its hash when the caller gives it; by number the report says so; nothing falls back silently", () => {
+    const hashed: Subject = { chainId: "1", account: SAFE, block: BLOCK, blockHash: HASH };
+    const at = { blockHash: HASH, requireCanonical: true };
+    const hid = (a: string, name: string): string => `1/1000@${HASH}/${a}/${name}`;
+    const first = new Map(accountPlan(hashed).map((r) => [r.id, r]));
+    assert.deepEqual(first.get(hid(SAFE, "owners"))!.params, [{ data: SEL.owners, to: SAFE }, at]);
+    assert.deepEqual(first.get(hid(SAFE, "code"))!.params, [SAFE, at]);
+    assert.deepEqual(first.get(hid(SAFE, "txCount"))!.params, [SAFE, at]);
+    assert.deepEqual(first.get(hid(SAFE, "guard"))!.params, [SAFE, SLOT.guard, at]);
+    assert.deepEqual(first.get(hid(SAFE, "account.block"))!.params, ["0x3e8", false], "the header is asked for by number, to see which block the node has at that height");
+    assert.deepEqual(first.get(hid(SAFE, "account.finalized"))!.params, ["finalized", false]);
+    for (const r of [...first.values(), ...signersPlan(hashed, [A], [B])]) {
+      if (r.method !== "eth_chainId" && r.method !== "eth_getBlockByNumber") assert.deepEqual(r.params.at(-1), at, r.id);
+    }
+
+    const pinned = report(good);
+    assert.deepEqual([good.subject.blockHash, pinned.subject.blockPinning, pinned.assessment.limitations.includes("STATE_READS_PINNED_BY_NUMBER")], [HASH, "BLOCK_HASH", false]);
+    const byNumber = session(safeWorld(ALL_EXPOSED), SAFE, { blockHash: null });
+    const n = report(byNumber);
+    assert.deepEqual([n.subject.blockPinning, n.assessment.limitations.includes("STATE_READS_PINNED_BY_NUMBER"), n.assessment.value], ["BLOCK_NUMBER", true, "THRESHOLD_MET_BY_INFERRED_EXPOSURE"]);
+
+    refusedWith(assessBytes(good, utf8(byNumber.accountResponse), utf8(byNumber.signersResponse)), "RESPONSE_ID_UNEXPECTED", "account");
+    refusedWith(assessBytes(byNumber, utf8(good.accountResponse), utf8(good.signersResponse)), "RESPONSE_ID_UNEXPECTED", "account");
+    refusedWith(assessBytes(good, utf8(respond({ ...safeWorld(ALL_EXPOSED), hash: OTHER_HASH }, accountPlan(good.subject)))), "BLOCK_HASH_MISMATCH", "account");
+
+    const unsupported = assessWorld(safeWorld(ALL_EXPOSED, {}, { hashPinning: false }), SAFE);
+    assert.deepEqual([unsupported.structure.kind, unsupported.assessment.value, unsupported.subject.blockPinning], ["NOT_READ", "NOT_ESTABLISHED", "BLOCK_HASH"], "a node that does not answer hash-pinned reads gives no reading, not a reading by number");
+    const fallback = assessWorld(safeWorld(ALL_EXPOSED, {}, { hashPinning: false }), SAFE, { blockHash: null });
+    assert.deepEqual([fallback.assessment.value, fallback.assessment.limitations.includes("STATE_READS_PINNED_BY_NUMBER")], ["THRESHOLD_MET_BY_INFERRED_EXPOSURE", true], "the caller may read the same node by number, and the report then says so");
   });
 });
