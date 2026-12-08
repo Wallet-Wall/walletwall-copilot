@@ -113,7 +113,30 @@ export default defineConfig(
     rules: { "no-restricted-globals": ["error", { name: "fetch", message: "The library never fetches; the page injects a store." }, { name: "document", message: "The library is DOM-free." }, { name: "window", message: "The library is DOM-free." }, { name: "location", message: "The library is DOM-free." }] },
   },
   {
-    files: ["scripts/**/*.ts", "evals/**/*.ts", "packages/mcp/test/**/*.ts", "packages/wallprint-web/test/**/*.ts", "packages/evidence-integrity/test/**/*.ts"],
+    // The account-control reader (experimental): a pure library over readings its caller supplies. No file, network,
+    // process or clock access; scripts/account-control.ts does the file reading.
+    files: ["packages/account-control/src/**/*.ts"],
+    rules: {
+      "no-restricted-imports": ["error", { paths: FORBIDDEN_MODULES.map((name) => ({ name, message: "The account-control core is pure: no file, network or process access." })) }],
+      "no-restricted-globals": [
+        "error",
+        { name: "fetch", message: "No network access." },
+        { name: "XMLHttpRequest", message: "No network access." },
+        { name: "WebSocket", message: "No network access." },
+        { name: "process", message: "The core reads no process state." },
+      ],
+      "no-restricted-properties": [
+        "error",
+        { object: "Date", property: "now", message: "No clock reads." },
+        { object: "Math", property: "random", message: "No generated identifiers." },
+      ],
+      "no-eval": "error",
+      "no-new-func": "error",
+      "no-console": "error",
+    },
+  },
+  {
+    files: ["scripts/**/*.ts", "evals/**/*.ts", "packages/mcp/test/**/*.ts", "packages/wallprint-web/test/**/*.ts", "packages/evidence-integrity/test/**/*.ts", "packages/account-control/test/**/*.ts"],
     rules: {
       "@typescript-eslint/no-unsafe-assignment": "off",
       "@typescript-eslint/no-unsafe-member-access": "off",
