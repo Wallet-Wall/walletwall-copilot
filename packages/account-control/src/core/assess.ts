@@ -1,0 +1,192 @@
+/**
+ * The signer key-exposure classification, the report, and the closed command line of scripts/account-control.ts.
+ *
+ * The classification compares the number of signers whose key the readings show exposed with the number the rule
+ * requires. It has two values. THRESHOLD_MET_BY_EXPOSED_KEYS means the readings show at least that many. Everything
+ * else is NOT_ESTABLISHED, whatever the reason: the readings cannot show that a key is unexposed, so there is no
+ * favourable value, and an expectation the caller supplied and that did not hold is never passed over. Pure.
+ */
+
+import { canonicalize } from "../../../mcp/src/canonical.ts";
+import { address, decimal } from "./abi.ts";
+import { accountPlan, type RpcRequest, type Subject } from "./plan.ts";
+import { readStructure, secondPlan, type Refusal, type Structure, type StructureRead } from "./read.ts";
+import {
+  ASSUMPTION, DESIGNATION, DOES_NOT_ESTABLISH, EXIT, KEY_RULE_CHAINS, REPORT_TYPE, REPORT_VERSION, TOOL,
+  type Exposure, type Finality, type KeyStatus, type Limitation,
+} from "./vocabulary.ts";
+
+export interface Assessment {
+  readonly classification: "SIGNER_KEY_EXPOSURE";
+  readonly value: Exposure;
+  readonly assumption: typeof ASSUMPTION;
+  readonly counts: Readonly<Record<"required" | "signers" | "exposed" | "notObserved" | "contractSigners" | "notInferred" | "notRead", string>>;
+  readonly limitations: readonly Limitation[];
+  readonly doesNotEstablish: readonly string[];
+}
+
+const PATH_LIMITATION = { MODULE: "MODULES_PRESENT", GUARD: "GUARD_PRESENT", MODULE_GUARD: "MODULE_GUARD_PRESENT", DELEGATE: "DELEGATE_PRESENT", FALLBACK_HANDLER: null } as const;
+
+export function assess(chainId: string, finality: Finality, structure: Structure, expectationSupplied: boolean): Assessment {
+  const limits = new Set<Limitation>(["TRANSPORT_FIDELITY_NOT_VERIFIED"]);
+  if (finality === "UNFINALIZED") limits.add("BLOCK_NOT_FINALIZED");
+  if (finality === "UNKNOWN_FINALITY") limits.add("FINALITY_NOT_READ");
+  if (!KEY_RULE_CHAINS.includes(chainId)) limits.add("KEY_RULE_NOT_DEFINED_FOR_CHAIN");
+  if (structure.kind === "NOT_READ") limits.add("STRUCTURE_NOT_READ");
+  if (structure.kind === "UNRECOGNIZED_CONTRACT") limits.add("CONTRACT_NOT_RECOGNIZED");
+
+  const count = (status: KeyStatus): number => structure.signers.filter((s) => s.keyStatus === status).length;
+  const exposed = count("SIGNATURE_EXPOSURE_OBSERVED");
+  const notObserved = count("NO_OUTGOING_SIGNATURE_OBSERVED");
+  const contractSigners = count("CONTRACT_SIGNER");
+  const notRead = count("NOT_READ");
+  if (notRead > 0) limits.add("SIGNER_NOT_READ");
+  if (contractSigners > 0) limits.add("CONTRACT_SIGNER_NOT_READ");
+  if (notObserved > 0) {
+    limits.add("OTHER_CHAINS_NOT_EXAMINED");
+    limits.add("SIGNATURES_INSIDE_OTHER_TRANSACTIONS_NOT_EXAMINED");
+  }
+  for (const p of structure.otherPaths) {
+    const l = PATH_LIMITATION[p.kind];
+    if (l !== null) limits.add(l);
+  }
+  if (structure.moduleList === "INCOMPLETE") limits.add("MODULE_LIST_INCOMPLETE");
+  if (structure.moduleList === "NOT_READ") limits.add("MODULES_NOT_READ");
+  if (structure.slotsNotRead.length > 0) limits.add("CONTROL_SLOT_NOT_READ");
+
+  // An expectation the caller supplied holds only on a match; one that was never supplied is recorded as not compared.
+  const comparison = structure.implementation?.comparison ?? (expectationSupplied ? "DIFFERENT" : "NOT_COMPARED");
+  if (comparison === "NOT_COMPARED" && structure.adapter === "safe") limits.add("IMPLEMENTATION_NOT_COMPARED");
+  if (comparison === "DIFFERENT" || comparison === "NOT_READ") limits.add("IMPLEMENTATION_DIFFERS_FROM_EXPECTED");
+  const expectationUnmet = comparison === "DIFFERENT" || comparison === "NOT_READ";
+
+  const required = structure.required === null ? null : Number(structure.required);
+  const met = required !== null && structure.signers.length > 0 && exposed >= required && !expectationUnmet;
+  return {
+    classification: "SIGNER_KEY_EXPOSURE",
+    value: met ? "THRESHOLD_MET_BY_EXPOSED_KEYS" : "NOT_ESTABLISHED",
+    assumption: ASSUMPTION,
+    counts: {
+      required: structure.required ?? "0", signers: String(structure.signers.length), exposed: String(exposed), notObserved: String(notObserved),
+      contractSigners: String(contractSigners), notInferred: String(count("NOT_INFERRED")), notRead: String(notRead),
+    },
+    limitations: [...limits].sort(),
+    doesNotEstablish: [...DOES_NOT_ESTABLISH],
+  };
+}
+
+export interface Report {
+  readonly type: typeof REPORT_TYPE;
+  readonly reportVersion: typeof REPORT_VERSION;
+  readonly tool: typeof TOOL;
+  readonly designation: string;
+  readonly subject: { readonly chainId: string; readonly account: string; readonly block: StructureRead["block"]; readonly finality: Finality };
+  readonly structure: Structure;
+  readonly assessment: Assessment;
+  readonly readings: StructureRead["readings"];
+}
+
+export function buildReport(subject: Subject, read: StructureRead, expectationSupplied: boolean): Report {
+  return {
+    type: REPORT_TYPE, reportVersion: REPORT_VERSION, tool: TOOL, designation: DESIGNATION,
+    subject: { chainId: subject.chainId, account: subject.account, block: read.block, finality: read.finality },
+    structure: read.structure,
+    assessment: assess(subject.chainId, read.finality, read.structure, expectationSupplied),
+    readings: read.readings,
+  };
+}
+
+/** The report as text for a reader. The JSON form is the report; this is a rendering of it and adds nothing. */
+export function renderReport(r: Report): string {
+  const s = r.structure;
+  const lines = [
+    `account ${r.subject.account} on chain ${r.subject.chainId} at block ${r.subject.block.number} (${r.subject.finality})`,
+    `structure ${s.kind}${s.required === null ? "" : `, ${s.required} of ${s.signers.length} required`}`,
+    ...s.signers.map((x) => `  signer ${x.address} ${x.keyStatus}${x.basis === null ? "" : ` (${x.basis})`}`),
+    ...s.otherPaths.map((x) => `  other path ${x.kind} ${x.address}`),
+    `${r.assessment.classification} ${r.assessment.value}: ${r.assessment.counts.exposed} exposed, ${r.assessment.counts.required} required`,
+    `limitations ${r.assessment.limitations.join(" ")}`,
+    `does not establish ${r.assessment.doesNotEstablish.join(" ")}`,
+    r.designation,
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The command line. Closed: an option outside the list, a repeated option or a missing value is a usage error.
+
+export const USAGE = [
+  "node scripts/account-control.ts plan --chain <id> --account <address> --block <number> [--account-responses <file>]",
+  "node scripts/account-control.ts assess --chain <id> --account <address> --block <number> --account-responses <file> --signer-responses <file>",
+  "                                      [--expect-singleton <address>] [--json]",
+  "node scripts/account-control.ts --help | --version",
+].join("\n");
+
+export type Invocation =
+  | { readonly kind: "help" } | { readonly kind: "version" }
+  | { readonly kind: "usage"; readonly message: string }
+  | { readonly kind: "plan"; readonly subject: Subject; readonly accountResponses: string | null }
+  | { readonly kind: "assess"; readonly subject: Subject; readonly accountResponses: string; readonly signerResponses: string; readonly expectSingleton: string | null; readonly json: boolean };
+
+const VALUE_OPTIONS = ["--chain", "--account", "--block", "--account-responses", "--signer-responses", "--expect-singleton"] as const;
+
+export function parseCommandLine(argv: readonly string[]): Invocation {
+  const usage = (message: string): Invocation => ({ kind: "usage", message });
+  if (argv.length === 1 && argv[0] === "--help") return { kind: "help" };
+  if (argv.length === 1 && argv[0] === "--version") return { kind: "version" };
+  const command = argv[0];
+  if (command !== "plan" && command !== "assess") return usage("expected plan or assess");
+  const values = new Map<string, string>();
+  let json = false;
+  for (let i = 1; i < argv.length; i++) {
+    const option = argv[i]!;
+    if (option === "--json" && command === "assess" && !json) {
+      json = true;
+      continue;
+    }
+    const value = argv[i + 1];
+    if (!(VALUE_OPTIONS as readonly string[]).includes(option) || values.has(option) || value === undefined || value === "" || value.startsWith("--")) return usage(`unexpected ${option}`);
+    values.set(option, value);
+    i++;
+  }
+  const chain = decimal(values.get("--chain"));
+  const account = address(values.get("--account"));
+  const block = decimal(values.get("--block"));
+  if (chain === null || account === null || block === null) return usage("--chain, --account and --block are required: a decimal chain id, a 20-byte address, a decimal block number");
+  const subject: Subject = { chainId: chain.toString(10), account, block };
+  const accountResponses = values.get("--account-responses") ?? null;
+  const signerResponses = values.get("--signer-responses") ?? null;
+  const expectValue = values.get("--expect-singleton");
+  if (command === "plan") {
+    if (signerResponses !== null || expectValue !== undefined) return usage("plan takes --account-responses only");
+    return { kind: "plan", subject, accountResponses };
+  }
+  if (accountResponses === null || signerResponses === null) return usage("assess needs --account-responses and --signer-responses");
+  const expectSingleton = expectValue === undefined ? null : address(expectValue);
+  if (expectValue !== undefined && expectSingleton === null) return usage("--expect-singleton takes a 20-byte address");
+  return { kind: "assess", subject, accountResponses, signerResponses, expectSingleton, json };
+}
+
+export interface Run {
+  readonly exit: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+const refused = (r: Refusal): Run => ({ exit: EXIT.REFUSED, stdout: "", stderr: `REFUSED ${r.code} (${r.stage} stage)${r.detail === "" ? "" : `: ${r.detail}`}\n` });
+const batch = (plan: readonly RpcRequest[]): string => `${canonicalize(plan)}\n`;
+
+/** `plan`: the first batch, or the second one when the answers to the first are given. */
+export function runPlan(subject: Subject, accountBytes: Uint8Array | null): Run {
+  if (accountBytes === null) return { exit: EXIT.OK, stdout: batch(accountPlan(subject)), stderr: "" };
+  const second = secondPlan(subject, accountBytes);
+  return second.ok ? { exit: EXIT.OK, stdout: batch(second.plan), stderr: "" } : refused(second);
+}
+
+/** `assess`: the report, as JCS text and one LF with `--json`, otherwise as lines of text. Exit 0 means a report was made, not what it says. */
+export function runAssess(subject: Subject, accountBytes: Uint8Array, signerBytes: Uint8Array, expectSingleton: string | null, json: boolean): Run {
+  const read = readStructure(subject, accountBytes, signerBytes, expectSingleton);
+  if (!read.ok) return refused(read);
+  const report = buildReport(subject, read, expectSingleton !== null);
+  return { exit: EXIT.OK, stdout: json ? `${canonicalize(report)}\n` : renderReport(report), stderr: "" };
+}

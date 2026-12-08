@@ -75,6 +75,10 @@ jobs:
         env:
           TZ: UTC
         run: npm run verify:wwip
+      - name: Account-control reader over caller-supplied readings (experimental, pre-release, unaudited)
+        env:
+          TZ: UTC
+        run: npm run verify:account-control
       - name: Conformance by claim category
         run: npm run conformance:report
       - name: Production dependency audit
@@ -125,6 +129,10 @@ jobs:
         env:
           TZ: UTC
         run: npm run verify:wwip
+      - name: Account-control reader over caller-supplied readings (experimental, pre-release, unaudited)
+        env:
+          TZ: UTC
+        run: npm run verify:account-control
 
   # Re-runs the pure suites (no temp files, no network) inside a container with no network and a read-only
   # root filesystem and a read-only source mount, so the offline and read-only claims are exercised by the OS.
