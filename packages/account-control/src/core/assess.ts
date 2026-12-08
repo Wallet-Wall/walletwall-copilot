@@ -20,12 +20,13 @@ export interface Assessment {
   readonly classification: "SIGNER_KEY_EXPOSURE";
   readonly value: Exposure;
   readonly assumption: typeof ASSUMPTION;
-  readonly counts: Readonly<Record<"required" | "signers" | "exposed" | "notObserved" | "contractSigners" | "notInferred" | "notRead", string>>;
+  /** `required` is null when no rule was read: a rule that was not read is never shown as zero. */
+  readonly counts: Readonly<Record<"signers" | "exposed" | "notObserved" | "contractSigners" | "notInferred" | "notRead", string>> & { readonly required: string | null };
   readonly limitations: readonly Limitation[];
   readonly doesNotEstablish: readonly string[];
 }
 
-const PATH_LIMITATION = { MODULE: "MODULES_PRESENT", GUARD: "GUARD_PRESENT", MODULE_GUARD: "MODULE_GUARD_PRESENT", DELEGATE: "DELEGATE_PRESENT", FALLBACK_HANDLER: null } as const;
+const PATH_LIMITATION = { MODULE: "MODULES_PRESENT", GUARD: "GUARD_PRESENT", MODULE_GUARD: "MODULE_GUARD_PRESENT", DELEGATE: "DELEGATE_PRESENT", FALLBACK_HANDLER: "FALLBACK_HANDLER_PRESENT" } as const;
 
 export function assess(chainId: string, finality: Finality, structure: Structure, expectationSupplied: boolean): Assessment {
   const limits = new Set<Limitation>(["TRANSPORT_FIDELITY_NOT_VERIFIED"]);
@@ -46,9 +47,11 @@ export function assess(chainId: string, finality: Finality, structure: Structure
     limits.add("OTHER_CHAINS_NOT_EXAMINED");
     limits.add("SIGNATURES_INSIDE_OTHER_TRANSACTIONS_NOT_EXAMINED");
   }
+  // A status read from an address without code presumes that a key controls the address at all.
+  if (structure.signers.some((s) => s.code === "NONE" && (s.keyStatus === "SIGNATURE_EXPOSURE_OBSERVED" || s.keyStatus === "NO_OUTGOING_SIGNATURE_OBSERVED"))) limits.add("KEY_EXISTENCE_ASSUMED");
   for (const p of structure.otherPaths) {
-    const l = PATH_LIMITATION[p.kind];
-    if (l !== null) limits.add(l);
+    limits.add(PATH_LIMITATION[p.kind]);
+    if (p.code === "NOT_READ") limits.add("CONTROL_PATH_NOT_READ");
   }
   if (structure.moduleList === "INCOMPLETE") limits.add("MODULE_LIST_INCOMPLETE");
   if (structure.moduleList === "NOT_READ") limits.add("MODULES_NOT_READ");
@@ -67,7 +70,7 @@ export function assess(chainId: string, finality: Finality, structure: Structure
     value: met ? "THRESHOLD_MET_BY_EXPOSED_KEYS" : "NOT_ESTABLISHED",
     assumption: ASSUMPTION,
     counts: {
-      required: structure.required ?? "0", signers: String(structure.signers.length), exposed: String(exposed), notObserved: String(notObserved),
+      required: structure.required, signers: String(structure.signers.length), exposed: String(exposed), notObserved: String(notObserved),
       contractSigners: String(contractSigners), notInferred: String(count("NOT_INFERRED")), notRead: String(notRead),
     },
     limitations: [...limits].sort(),
@@ -104,7 +107,7 @@ export function renderReport(r: Report): string {
     `structure ${s.kind}${s.required === null ? "" : `, ${s.required} of ${s.signers.length} required`}`,
     ...s.signers.map((x) => `  signer ${x.address} ${x.keyStatus}${x.basis === null ? "" : ` (${x.basis})`}`),
     ...s.otherPaths.map((x) => `  other path ${x.kind} ${x.address}`),
-    `${r.assessment.classification} ${r.assessment.value}: ${r.assessment.counts.exposed} exposed, ${r.assessment.counts.required} required`,
+    `${r.assessment.classification} ${r.assessment.value}: ${r.assessment.counts.exposed} exposed, ${r.assessment.counts.required === null ? "no rule read" : `${r.assessment.counts.required} required`}`,
     `limitations ${r.assessment.limitations.join(" ")}`,
     `does not establish ${r.assessment.doesNotEstablish.join(" ")}`,
     r.designation,

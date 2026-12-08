@@ -1,0 +1,9 @@
+account 0x5555555555555555555555555555555555555555 on chain 1 at block 1000 (FINALIZED)
+structure THRESHOLD_SIGNERS, 2 of 3 required
+  signer 0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa SIGNATURE_EXPOSURE_OBSERVED (TRANSACTION_COUNT_ABOVE_ZERO)
+  signer 0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb NO_OUTGOING_SIGNATURE_OBSERVED
+  signer 0xcccccccccccccccccccccccccccccccccccccccc SIGNATURE_EXPOSURE_OBSERVED (TRANSACTION_COUNT_ABOVE_ZERO)
+SIGNER_KEY_EXPOSURE THRESHOLD_MET_BY_EXPOSED_KEYS: 2 exposed, 2 required
+limitations KEY_EXISTENCE_ASSUMED OTHER_CHAINS_NOT_EXAMINED SIGNATURES_INSIDE_OTHER_TRANSACTIONS_NOT_EXAMINED TRANSPORT_FIDELITY_NOT_VERIFIED
+does not establish N_ABSENCE_OF_EXPOSURE N_ADVERSARY_CAPABILITY N_ASSET_OR_VALUE N_GENUINE_IMPLEMENTATION N_OTHER_CONTROL_PATHS N_SIGNER_IDENTITY N_SIGNER_KEY_EXISTS N_TRANSPORT_FIDELITY
+Experimental, pre-release and unaudited: a reader of caller-supplied chain readings, not a stable or supported release; no independent professional review has taken place.

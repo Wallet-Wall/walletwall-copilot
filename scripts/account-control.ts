@@ -33,11 +33,12 @@ function main(argv: readonly string[]): Run {
   if (inv.kind === "usage") return { exit: EXIT.USAGE, stdout: "", stderr: `${NAME}: ${inv.message}\n${USAGE}\n` };
 
   const files: Uint8Array[] = [];
-  for (const path of inv.kind === "plan" ? [inv.accountResponses] : [inv.accountResponses, inv.signerResponses]) {
+  const named = inv.kind === "plan" ? [["account", inv.accountResponses] as const] : [["account", inv.accountResponses] as const, ["signers", inv.signerResponses] as const];
+  for (const [stage, path] of named) {
     if (path === null) continue;
     const bytes = load(path);
     if (bytes === "MISSING") return { exit: EXIT.NO_INPUT, stdout: "", stderr: `${NAME}: cannot read a file named on the command line\n` };
-    if (bytes === "TOO_LARGE") return { exit: EXIT.REFUSED, stdout: "", stderr: "REFUSED RESPONSES_TOO_LARGE\n" };
+    if (bytes === "TOO_LARGE") return { exit: EXIT.REFUSED, stdout: "", stderr: `REFUSED RESPONSES_TOO_LARGE (${stage} stage)\n` };
     files.push(bytes);
   }
   if (inv.kind === "plan") return runPlan(inv.subject, files[0] ?? null);
@@ -50,6 +51,10 @@ try {
 } catch {
   run = { exit: EXIT.INTERNAL, stdout: "", stderr: `${NAME}: internal error\n` };
 }
+// A reader that has gone away is an output failure, reported by the exit code and never by a stack trace.
+process.stdout.on("error", () => {
+  process.exitCode = EXIT.OUTPUT_FAILED;
+});
 process.stderr.write(run.stderr);
 process.stdout.write(run.stdout, (error) => {
   process.exitCode = error ? EXIT.OUTPUT_FAILED : run.exit;

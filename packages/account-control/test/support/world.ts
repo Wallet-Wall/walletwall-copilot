@@ -1,17 +1,25 @@
 /**
  * A synthetic chain for the tests: declared accounts, and a responder that answers a read plan from them. Its ABI
  * encoder is written here, apart from the reader's decoder, so a test compares two pieces of code and not one piece
- * with itself. Every address, hash and amount is synthetic; no real account appears anywhere in this package.
+ * with itself. The responder answers a call only when its data is exactly what the interface takes. Every address,
+ * hash and amount is synthetic; no real account appears anywhere in this package.
  */
 
-import { canonicalize } from "../../../mcp/src/canonical.ts";
 import { runAssess, runPlan } from "../../src/core/assess.ts";
 import type { RpcRequest, Subject } from "../../src/core/plan.ts";
-import { SELECTORS, SENTINEL, SLOTS } from "../../src/core/vocabulary.ts";
 
 export const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
 /** A synthetic address: one hexadecimal digit repeated forty times, the form the repository's hygiene test admits. */
 export const addr = (digit: string): string => `0x${digit.repeat(40)}`;
+
+// Written out here on purpose: the tests do not take the interface constants from the code they check.
+export const SEL = { owners: "0xa0e67e2b", threshold: "0xe75235b8", version: "0xffa1ad74", modules: "0xcc2f8452" } as const;
+export const SLOT = {
+  guard: "0x4a204f620c8c5ccdca3fd54d003badd85ba500436a431f0cbda4f558c93c34c8",
+  moduleGuard: "0xb104e0b93118902c651344349b610029d694cfdec91c589c91ebafbcd0289947",
+  fallbackHandler: "0x6c9a6c4a39284e37ed1cf53d337577d14212a4870fb976a4366c693b939918d5",
+} as const;
+export const MARKER = `0x${"0".repeat(39)}1`;
 
 const word = (hex: string): string => hex.padStart(64, "0");
 export const encUint = (n: bigint): string => `0x${word(n.toString(16))}`;
@@ -22,6 +30,8 @@ export function encString(text: string): string {
   const hex = [...text].map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("");
   return `0x${word("20")}${word(text.length.toString(16))}${hex.padEnd(Math.ceil(hex.length / 64) * 64, "0")}`;
 }
+/** The call data of the one call that takes arguments: the first page of fifty modules, from the list marker. */
+export const MODULES_CALL = `${SEL.modules}${word(MARKER.slice(2))}${word("32")}`;
 
 /** The marker a test puts in place of a value to make the node answer with an error object. */
 export const FAIL = Symbol("error answer");
@@ -36,10 +46,14 @@ export interface Account {
 
 export interface World {
   chainId: bigint;
+  /** The one block this chain has at the planned height, and its hash. */
+  block: bigint;
   hash: string;
   timestamp: bigint;
   /** The number the node reports as finalized, or null for a node that does not know the tag. */
   finalized: bigint | null;
+  /** Set to make the node report another hash for its finalized block than the chain has at that height. */
+  finalizedHash?: string;
   accounts: Record<string, Account>;
 }
 
@@ -65,46 +79,48 @@ export function safeAccount(shape: SafeShape): Account {
     txCount: 1n,
     storage: {
       "0x0": encAddressWord(shape.singleton ?? SINGLETON),
-      [SLOTS["guard_manager.guard.address"]]: encAddressWord(shape.guard ?? zero),
-      [SLOTS["module_manager.module_guard.address"]]: encAddressWord(shape.moduleGuard ?? zero),
-      [SLOTS["fallback_manager.handler.address"]]: encAddressWord(shape.fallbackHandler ?? zero),
+      [SLOT.guard]: encAddressWord(shape.guard ?? zero),
+      [SLOT.moduleGuard]: encAddressWord(shape.moduleGuard ?? zero),
+      [SLOT.fallbackHandler]: encAddressWord(shape.fallbackHandler ?? zero),
     },
     calls: {
-      [SELECTORS["getOwners()"]]: encAddressArray(shape.owners),
-      [SELECTORS["getThreshold()"]]: encUint(shape.threshold),
-      [SELECTORS["VERSION()"]]: encString(shape.version ?? "1.4.1"),
-      [SELECTORS["getModulesPaginated(address,uint256)"]]: encPage(shape.modules ?? [], shape.modulesNext ?? SENTINEL),
+      [SEL.owners]: encAddressArray(shape.owners),
+      [SEL.threshold]: encUint(shape.threshold),
+      [SEL.version]: encString(shape.version ?? "1.4.1"),
+      [MODULES_CALL]: encPage(shape.modules ?? [], shape.modulesNext ?? MARKER),
     },
   };
 }
 
 export const eoa = (txCount: bigint): Account => ({ code: "0x", txCount });
-export const delegated = (delegate: string): Account => ({ code: `0xef0100${delegate.slice(2)}`, txCount: 1n });
+export const delegated = (delegate: string, txCount = 1n): Account => ({ code: `0xef0100${delegate.slice(2)}`, txCount });
 export const contract = (): Account => ({ code: "0x6001600155", txCount: 1n });
 
 export const BLOCK = 1000n;
 export const HASH = `0x${"b1".repeat(32)}`;
+export const OTHER_HASH = `0x${"f1".repeat(32)}`;
 
 export function world(accounts: Record<string, Account>, over: Partial<World> = {}): World {
-  return { chainId: 1n, hash: HASH, timestamp: 1700000000n, finalized: 1200n, accounts, ...over };
+  return { chainId: 1n, block: BLOCK, hash: HASH, timestamp: 1700000000n, finalized: 1200n, accounts, ...over };
 }
 
 const q = (n: bigint): string => `0x${n.toString(16)}`;
+const header = (w: World, n: bigint): Record<string, string> => ({ number: q(n), hash: n === w.block ? w.hash : OTHER_HASH, timestamp: q(w.timestamp) });
 
 function answer(w: World, r: RpcRequest): unknown {
   const p = r.params;
   if (r.method === "eth_chainId") return q(w.chainId);
   if (r.method === "eth_getBlockByNumber") {
-    if (p[0] === "finalized") return w.finalized === null ? FAIL : { number: q(w.finalized), hash: `0x${"f1".repeat(32)}`, timestamp: q(w.timestamp + 1n) };
-    return { number: p[0], hash: w.hash, timestamp: q(w.timestamp) };
+    if (p[0] !== "finalized") return header(w, BigInt(p[0] as string));
+    if (w.finalized === null) return FAIL;
+    return w.finalizedHash === undefined ? header(w, w.finalized) : { ...header(w, w.finalized), hash: w.finalizedHash };
   }
   const target = r.method === "eth_call" ? (p[0] as { to: string }).to : (p[0] as string);
   const account = w.accounts[target] ?? {};
   if (r.method === "eth_getCode") return account.code ?? "0x";
   if (r.method === "eth_getTransactionCount") return account.txCount === FAIL ? FAIL : q(account.txCount ?? 0n);
   if (r.method === "eth_getStorageAt") return account.storage?.[p[1] as string] ?? encUint(0n);
-  const data = (p[0] as { data: string }).data;
-  return account.calls?.[data.slice(0, 10)] ?? FAIL;
+  return account.calls?.[(p[0] as { data: string }).data] ?? FAIL;
 }
 
 /** The batch answer a node holding `w` gives to `plan`, as the text of a file. `edit` changes the entries before they are written. */
@@ -135,8 +151,13 @@ export function session(w: World, account: string, over: { chainId?: string; blo
 }
 
 export interface ReportView {
-  structure: { kind: string; adapter: string | null; required: string | null; signers: { address: string; keyStatus: string; basis: string | null; code: string }[]; otherPaths: { kind: string; address: string; code: string }[]; implementation: { comparison: string; version: string; singleton: string | null } | null; moduleList: string };
-  assessment: { value: string; counts: Record<string, string>; limitations: string[]; doesNotEstablish: string[] };
+  structure: {
+    kind: string; adapter: string | null; required: string | null; moduleList: string; slotsNotRead: string[];
+    signers: { address: string; keyStatus: string; basis: string | null; code: string; outgoingTransactions: string | null }[];
+    otherPaths: { kind: string; address: string; code: string }[];
+    implementation: { comparison: string; version: string; singleton: string | null } | null;
+  };
+  assessment: { value: string; counts: Record<string, string | null>; limitations: string[]; doesNotEstablish: string[] };
   subject: { finality: string };
   readings: { account: Record<string, string>; signers: Record<string, string> };
 }
@@ -150,17 +171,18 @@ export function report(s: Session, expectSingleton: string | null = null): Repor
 
 export const assessWorld = (w: World, account: string, over: { chainId?: string; block?: bigint } = {}, expect: string | null = null): ReportView => report(session(w, account, over), expect);
 
+/** One entry of an answers file changed, the rest kept. */
+export const editEntries = (text: string, edit: (e: Record<string, unknown>[]) => unknown): string => JSON.stringify(edit(JSON.parse(text) as Record<string, unknown>[]));
+
 // The example package of packages/account-control/examples/: three synthetic signers, two required, two exposed.
 export const EXAMPLE_ACCOUNT = addr("5");
 export const EXAMPLE_OWNERS = [addr("a"), addr("b"), addr("c")] as const;
 export function exampleFiles(): Record<string, string> {
   const w = world({ [EXAMPLE_ACCOUNT]: safeAccount({ owners: EXAMPLE_OWNERS, threshold: 2n }), [EXAMPLE_OWNERS[0]]: eoa(7n), [EXAMPLE_OWNERS[1]]: eoa(0n), [EXAMPLE_OWNERS[2]]: eoa(3n) });
   const s = session(w, EXAMPLE_ACCOUNT);
-  const run = runAssess(s.subject, utf8(s.accountResponse), utf8(s.signersResponse), SINGLETON, true);
+  const run = (json: boolean): string => runAssess(s.subject, utf8(s.accountResponse), utf8(s.signersResponse), SINGLETON, json).stdout;
   return {
     "account.request.json": s.accountRequest, "account.response.json": s.accountResponse,
-    "signers.request.json": s.signersRequest, "signers.response.json": s.signersResponse, "report.json": run.stdout,
+    "signers.request.json": s.signersRequest, "signers.response.json": s.signersResponse, "report.json": run(true), "report.txt": run(false),
   };
 }
-
-export { canonicalize };

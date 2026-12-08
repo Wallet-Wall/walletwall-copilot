@@ -53,15 +53,19 @@ export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 export const DELEGATION_PREFIX = "ef0100";
 export const DELEGATION_CODE_BYTES = 23;
 
+/** The largest transaction count an account can have (EIP-2681). A reading above it is not a reading. */
+export const MAX_TRANSACTION_COUNT = 18446744073709551615n;
+
 /**
- * Chains on which the key rule is defined: there, the transaction count of an account without code rises only through
- * a transaction or an EIP-7702 authorization signed with that account's secp256k1 key, so a count above zero means a
- * signature by that key is on chain. Chains with unsigned system or deposit transactions break that inference, so
+ * Chains on which the key rule is defined: there, the transaction count of an address that a secp256k1 key controls
+ * rises only through a transaction or an EIP-7702 authorization signed with that key, so for such an address a count
+ * above zero means a signature by that key is on chain. Chains with unsigned system or deposit transactions break that inference, so
  * elsewhere the structure is still read and no key status is inferred. Ethereum, Sepolia, Holesky, Hoodi.
  *
- * One case the readings cannot tell apart, on any chain: an address left by a contract creation that stored no code
- * also has no code and a count above zero, and no key at all. The rule reads it as an exposed key. That errs towards
- * reporting exposure, never away from it, and every report says so (N_SIGNER_KEY_EXISTS).
+ * The readings cannot show that a key controls an address at all. An address left by a contract creation that stored
+ * no code has no code, a count of at least one and no key; an address nothing has been deployed to yet has no code
+ * and a count of zero. A status that rests on an address without code therefore carries KEY_EXISTENCE_ASSUMED, and
+ * every report lists N_SIGNER_KEY_EXISTS. Read as a key, the first case errs towards reporting exposure.
  */
 export const KEY_RULE_CHAINS: readonly string[] = ["1", "11155111", "17000", "560048"];
 
@@ -72,7 +76,8 @@ export type ReadingState = "VALUE" | "NO_RESULT" | "ERROR";
 
 export type Finality = "FINALIZED" | "UNFINALIZED" | "UNKNOWN_FINALITY";
 
-export type StructureKind = "SINGLE_KEY" | "DELEGATED_SINGLE_KEY" | "THRESHOLD_SIGNERS" | "UNRECOGNIZED_CONTRACT" | "NOT_READ";
+/** NO_CODE and DELEGATED name what the address is, not who holds it: an address without code is read as one presumed signer. */
+export type StructureKind = "NO_CODE" | "DELEGATED" | "THRESHOLD_SIGNERS" | "UNRECOGNIZED_CONTRACT" | "NOT_READ";
 
 export type CodeKind = "NONE" | "DELEGATION" | "CONTRACT" | "NOT_READ";
 
@@ -82,7 +87,8 @@ export type CodeKind = "NONE" | "DELEGATION" | "CONTRACT" | "NOT_READ";
  */
 export type KeyStatus = "SIGNATURE_EXPOSURE_OBSERVED" | "NO_OUTGOING_SIGNATURE_OBSERVED" | "CONTRACT_SIGNER" | "NOT_INFERRED" | "NOT_READ";
 
-export type KeyBasis = "OUTGOING_TRANSACTION" | "EIP7702_DELEGATION" | null;
+/** The observation a status rests on, named as what was read and not as what is concluded from it. */
+export type KeyBasis = "TRANSACTION_COUNT_ABOVE_ZERO" | "EIP7702_DELEGATION" | null;
 
 export type PathKind = "MODULE" | "DELEGATE" | "GUARD" | "MODULE_GUARD" | "FALLBACK_HANDLER";
 
@@ -94,7 +100,7 @@ export type Limitation =
   | "STRUCTURE_NOT_READ" | "CONTRACT_NOT_RECOGNIZED" | "IMPLEMENTATION_NOT_COMPARED" | "IMPLEMENTATION_DIFFERS_FROM_EXPECTED"
   | "SIGNER_NOT_READ" | "CONTRACT_SIGNER_NOT_READ" | "OTHER_CHAINS_NOT_EXAMINED" | "SIGNATURES_INSIDE_OTHER_TRANSACTIONS_NOT_EXAMINED"
   | "MODULES_PRESENT" | "MODULE_LIST_INCOMPLETE" | "MODULES_NOT_READ" | "GUARD_PRESENT" | "MODULE_GUARD_PRESENT" | "DELEGATE_PRESENT"
-  | "CONTROL_SLOT_NOT_READ";
+  | "FALLBACK_HANDLER_PRESENT" | "CONTROL_SLOT_NOT_READ" | "CONTROL_PATH_NOT_READ" | "KEY_EXISTENCE_ASSUMED";
 
 /** Fixed statement identifiers of what no report establishes. Every report lists all of them. */
 export const DOES_NOT_ESTABLISH = [

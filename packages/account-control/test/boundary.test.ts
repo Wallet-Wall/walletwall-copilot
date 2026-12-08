@@ -1,32 +1,35 @@
 /**
  * The boundary of the account-control reader (T-ACB): its constants recomputed from their texts, the static rules
  * that keep it without network access, file writing or any method beyond the six reads, the command line, the
- * committed example package, and the documents. Every static rule has a planted violation beside it.
+ * committed example package, and the documents. Every static rule has planted violations beside it. The static rules
+ * are tripwires over the text of the sources; what the reader can emit is pinned by T-AC-03 and by the example.
  */
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { DESIGNATION, DOES_NOT_ESTABLISH, EXIT, KEY_RULE_CHAINS, READ_METHODS, SELECTORS, SENTINEL, SLOTS, ZERO_ADDRESS } from "../src/core/vocabulary.ts";
+import { DESIGNATION, DOES_NOT_ESTABLISH, EXIT, KEY_RULE_CHAINS, SELECTORS, SENTINEL, SLOTS, ZERO_ADDRESS } from "../src/core/vocabulary.ts";
 import { keccak256 } from "./support/keccak.ts";
-import { BLOCK, EXAMPLE_ACCOUNT, SINGLETON, exampleFiles } from "./support/world.ts";
+import { BLOCK, EXAMPLE_ACCOUNT, MARKER, SEL, SINGLETON, SLOT, exampleFiles } from "./support/world.ts";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const CORE = "packages/account-control/src/core";
 const CLI = "scripts/account-control.ts";
 const EXAMPLE = "packages/account-control/examples/safe-2-of-3";
+const METHODS = ["eth_chainId", "eth_getBlockByNumber", "eth_getCode", "eth_getStorageAt", "eth_getTransactionCount", "eth_call"];
 /** The example's manifest identity, held here and not taken from the package. */
-const EXAMPLE_IDENTITY = "4c3514a97dd488b7d17eb12216783026376e7b69aa27809404245dc529578cf9e95aee33d3d05f3cb72f0077c7999a68be6bbf07aa41835988016b22f11bd92f";
+const EXAMPLE_IDENTITY = "d13f6e199680368b5e06717b66470d461f24f3662d43fcdd79bca856d19ad44f3b12be331595d65f09e35b882d564a46b623a9412deb364b1e10b325f5099d51";
 
 const read = (p: string): string => readFileSync(join(ROOT, p), "utf8");
 const list = (dir: string): string[] => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? list(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
 const node = (args: readonly string[]): { status: number | null; stdout: string; stderr: string } => spawnSync(process.execPath, args, { cwd: ROOT, encoding: "utf8" });
 const coreFiles = list(CORE);
 const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-const importsOf = (text: string): string[] => [...code(text).matchAll(/^\s*(?:import|export)\s[^;]*?\sfrom\s+["']([^"']+)["']/gm)].map((m) => m[1]!);
+/** Every module specifier a source names, however the statement is spaced: `from "x"`, a bare `import "x"`, `import("x")`. */
+const specifiers = (text: string): string[] => [...code(text).matchAll(/\b(?:from|import)\s*\(?\s*["'`]([^"'`]+)["'`]/g)].map((m) => m[1]!);
 
 describe("T-ACB constants", () => {
   test("T-ACB-01 every selector and slot is the Keccak-256 of the text beside it, by an independent implementation with known answers", () => {
@@ -36,45 +39,57 @@ describe("T-ACB constants", () => {
     for (const [signature, selector] of Object.entries(SELECTORS)) assert.equal(keccak256(signature).slice(0, 10), selector, signature);
     for (const [text, slot] of Object.entries(SLOTS)) assert.equal(keccak256(text), slot, text);
     assert.notEqual(keccak256("getOwners( )").slice(0, 10), SELECTORS["getOwners()"], "the check tells one text from another");
+    assert.deepEqual(Object.values(SELECTORS), [SEL.owners, SEL.threshold, SEL.version, SEL.modules], "and they are the values the tests write out");
+    assert.deepEqual(Object.values(SLOTS), [SLOT.guard, SLOT.moduleGuard, SLOT.fallbackHandler]);
+    assert.deepEqual([SENTINEL, ZERO_ADDRESS], [MARKER, `0x${"0".repeat(40)}`]);
     assert.deepEqual(KEY_RULE_CHAINS, ["1", "11155111", "17000", "560048"]);
   });
 });
 
 describe("T-ACB static rules", () => {
   const SHARED = ["../../../mcp/src/canonical.ts", "../../../mcp/src/wallprint/strict-json.ts"];
-  const FORBIDDEN_IN_CORE = /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|process|globalThis|require|eval|setTimeout|setInterval)\b|\bDate\.now\b|\bMath\.random\b|\bnew Function\b|\bimport\(/;
+  const FORBIDDEN_IN_CORE = /\bnode:|\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|process|globalThis|require|eval|setTimeout|setInterval|Function)\b|\bDate\.now\b|\bMath\.random\b|\bimport\s*\(/;
   const coreViolations = (text: string): string[] => [
-    ...importsOf(text).filter((i) => !(SHARED.includes(i) || /^\.\/[a-z]+\.ts$/.test(i))).map((i) => `import ${i}`),
+    ...specifiers(text).filter((i) => !(SHARED.includes(i) || /^\.\/[a-z]+\.ts$/.test(i))).map((i) => `import ${i}`),
     ...(FORBIDDEN_IN_CORE.test(code(text)) ? [`forbidden name ${FORBIDDEN_IN_CORE.exec(code(text))![0]}`] : []),
   ];
-  const cliViolations = (text: string): string[] => [
-    ...importsOf(text).filter((i) => !["node:fs", "../packages/account-control/src/core/assess.ts", "../packages/account-control/src/core/vocabulary.ts"].includes(i)).map((i) => `import ${i}`),
-    ...(/import \{ readFileSync, statSync \} from "node:fs";/.test(text) ? [] : ["node:fs names"]),
-    ...(/\b(?:fetch|writeFile\w*|appendFile\w*|createWriteStream|unlink\w*|rm\w*Sync|rename\w*|mkdir\w*|copyFile\w*|child_process|spawn\w*|exec\w*)\b|\bimport\(/.test(code(text)) ? ["forbidden name"] : []),
-  ];
+  const CLI_IMPORTS = ["node:fs", "../packages/account-control/src/core/assess.ts", "../packages/account-control/src/core/vocabulary.ts"];
+  const PROCESS_USES = /\bprocess\.(?:argv\.slice\(2\)|stdout\.on\("error"|stdout\.write\(|stderr\.write\(|exitCode\b)/g;
+  const cliViolations = (text: string): string[] => {
+    const c = code(text);
+    return [
+      ...specifiers(text).filter((i) => !CLI_IMPORTS.includes(i)).map((i) => `import ${i}`),
+      ...(c.split("node:").length === 2 && c.includes('import { readFileSync, statSync } from "node:fs";') ? [] : ["one import of two names from node:fs, and no other built-in module"]),
+      ...[...c.matchAll(/\b\w+Sync\b/g)].map((m) => m[0]).filter((n) => n !== "readFileSync" && n !== "statSync").map((n) => `file function ${n}`),
+      ...(/\bprocess\b/.test(c.replace(PROCESS_USES, "")) ? ["process used beyond the arguments, the two streams and the exit code"] : []),
+      ...(/\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|require|eval|Function)\b|\bimport\s*\(/.test(c) ? ["forbidden name"] : []),
+    ];
+  };
 
-  test("T-ACB-02 the core imports itself and the two shared readers only, and names no network, clock, process or dynamic-code facility", () => {
+  test("T-ACB-02 the core imports itself and the two shared readers only, and names no built-in module, network, clock, process or dynamic-code facility", () => {
     assert.deepEqual(coreFiles.map((f) => f.split("/").at(-1)).sort(), ["abi.ts", "assess.ts", "plan.ts", "read.ts", "vocabulary.ts"]);
     for (const f of coreFiles) assert.deepEqual(coreViolations(read(f)), [], f);
     const sample = read(`${CORE}/read.ts`);
-    assert.ok(coreViolations(`import { request } from "node:https";\n${sample}`).length > 0, "planted import");
-    assert.ok(coreViolations(`${sample}\nexport const now = (): number => Date.now();`).length > 0, "planted clock read");
-    assert.ok(coreViolations(`${sample}\nexport const get = (u: string): unknown => fetch(u);`).length > 0, "planted request");
+    for (const planted of [
+      'import { request } from "node:https";', 'import { request } from"node:https";', 'import "node:net";', 'const h = await import ("node:https");', 'import { x } from "../../../mcp/src/errors.ts";',
+      "export const now = (): number => Date.now();", "export const get = (u: string): unknown => fetch(u);", 'export const m = process.getBuiltinModule("node:https");', "export const s = new WebSocket(u);",
+    ]) assert.ok(coreViolations(`${sample}\n${planted}\n`).length > 0, planted);
   });
 
-  test("T-ACB-03 the command line reads files and writes to standard output; it writes no file, starts no program and opens no connection", () => {
+  test("T-ACB-03 the command line reads files and writes to its two streams; it writes no file, starts no program and opens no connection", () => {
     assert.deepEqual(cliViolations(read(CLI)), []);
-    assert.ok(cliViolations(`${read(CLI)}\nimport { writeFileSync } from "node:fs";`).length > 0, "planted write import");
-    assert.ok(cliViolations(`${read(CLI)}\nvoid fetch("x");`).length > 0, "planted request");
-    assert.ok(cliViolations(`import { connect } from "node:net";\n${read(CLI)}`).length > 0, "planted socket import");
+    for (const planted of [
+      'import { writeFileSync } from "node:fs";', 'import { openSync, writeSync } from "node:fs";', 'import { cpSync } from "node:fs";', 'import { connect } from "node:net";', 'import { spawn } from "node:child_process";',
+      'void fetch("x");', 'const h = process.getBuiltinModule("node:https");', "const e = process.env;", "const s = new WebSocket(u);", 'const m = await import("node:https");',
+    ]) assert.ok(cliViolations(`${read(CLI)}\n${planted}\n`).length > 0, planted);
   });
 
-  test("T-ACB-04 no source names a JSON-RPC method outside the six reads", () => {
-    const methods = (text: string): string[] => [...text.matchAll(/\b(?:eth|personal|wallet|debug|admin|engine|net|web3|txpool|trace)_[A-Za-z0-9]+\b/g)].map((m) => m[0]);
-    const outside = (text: string): string[] => methods(text).filter((m) => !(READ_METHODS as readonly string[]).includes(m));
+  test("T-ACB-04 no source spells a method name outside the six reads", () => {
+    const named = (text: string): string[] => [...text.matchAll(/["'`]([a-z][a-z0-9]*_[A-Za-z][A-Za-z0-9]*)["'`]/g)].map((m) => m[1]!);
+    const outside = (text: string): string[] => named(text).filter((m) => !METHODS.includes(m));
     for (const f of [...coreFiles, CLI]) assert.deepEqual(outside(read(f)), [], f);
-    assert.deepEqual(outside('request("x", "eth_sendRawTransaction", [])'), ["eth_sendRawTransaction"], "planted method");
-    assert.deepEqual([...new Set(methods(read(`${CORE}/plan.ts`)))].sort(), [...READ_METHODS].sort(), "the plans use every listed method and no other");
+    for (const planted of ['request(i, "eth_sendRawTransaction", [])', 'request(i, "anvil_setBalance", [])', "request(i, `personal_sign`, [])", "request(i, 'debug_traceCall', [])"]) assert.equal(outside(planted).length, 1, planted);
+    assert.deepEqual([...new Set(named(read(`${CORE}/plan.ts`)))].sort(), [...METHODS].sort(), "the plans use every listed method and no other");
   });
 
   test("T-ACB-05 nothing that ships reaches this package", () => {
@@ -86,6 +101,7 @@ describe("T-ACB static rules", () => {
 describe("T-ACB command line and example package", () => {
   const subjectArgs = ["--chain", "1", "--account", EXAMPLE_ACCOUNT, "--block", BLOCK.toString(10)];
   const at = (name: string): string => `${EXAMPLE}/${name}`;
+  const responses = ["--account-responses", at("account.response.json"), "--signer-responses", at("signers.response.json")];
 
   test("T-ACB-06 the committed example is exactly what the synthetic chain and the reader produce, and nothing else is in it", () => {
     const expected = exampleFiles();
@@ -93,25 +109,31 @@ describe("T-ACB command line and example package", () => {
     assert.deepEqual(list(EXAMPLE).map((f) => f.split("/").at(-1)).sort(), [...Object.keys(expected), "MANIFEST.wwip.identity.txt", "MANIFEST.wwip.json", "SHA512SUMS"].sort());
     const report = JSON.parse(read(at("report.json"))) as { assessment: { value: string; counts: Record<string, string> }; structure: { implementation: { comparison: string } } };
     assert.deepEqual([report.assessment.value, report.assessment.counts["exposed"], report.assessment.counts["required"], report.structure.implementation.comparison], ["THRESHOLD_MET_BY_EXPOSED_KEYS", "2", "2", "MATCH"]);
+    const text = read(at("report.txt")).split("\n");
+    assert.equal(text[0], `account ${EXAMPLE_ACCOUNT} on chain 1 at block 1000 (FINALIZED)`);
+    assert.equal(text[1], "structure THRESHOLD_SIGNERS, 2 of 3 required");
+    assert.deepEqual(text.slice(2, 5), [`  signer 0x${"a".repeat(40)} SIGNATURE_EXPOSURE_OBSERVED (TRANSACTION_COUNT_ABOVE_ZERO)`, `  signer 0x${"b".repeat(40)} NO_OUTGOING_SIGNATURE_OBSERVED`, `  signer 0x${"c".repeat(40)} SIGNATURE_EXPOSURE_OBSERVED (TRANSACTION_COUNT_ABOVE_ZERO)`]);
+    assert.equal(text[5], "SIGNER_KEY_EXPOSURE THRESHOLD_MET_BY_EXPOSED_KEYS: 2 exposed, 2 required");
+    assert.equal(text[6], "limitations KEY_EXISTENCE_ASSUMED OTHER_CHAINS_NOT_EXAMINED SIGNATURES_INSIDE_OTHER_TRANSACTIONS_NOT_EXAMINED TRANSPORT_FIDELITY_NOT_VERIFIED");
+    assert.equal(text[7], `does not establish ${DOES_NOT_ESTABLISH.join(" ")}`);
+    assert.deepEqual(text.slice(8), [DESIGNATION, ""]);
   });
 
-  test("T-ACB-07 the command line reproduces the example byte for byte: both plans, then the report", () => {
+  test("T-ACB-07 the command line reproduces the example byte for byte: both plans, the report and its text form", () => {
     const first = node([CLI, "plan", ...subjectArgs]);
     assert.deepEqual([first.status, first.stdout], [EXIT.OK, read(at("account.request.json"))]);
     const second = node([CLI, "plan", ...subjectArgs, "--account-responses", at("account.response.json")]);
     assert.deepEqual([second.status, second.stdout], [EXIT.OK, read(at("signers.request.json"))]);
-    const responses = ["--account-responses", at("account.response.json"), "--signer-responses", at("signers.response.json")];
     const assessed = node([CLI, "assess", ...subjectArgs, ...responses, "--expect-singleton", SINGLETON, "--json"]);
     assert.deepEqual([assessed.status, assessed.stdout, assessed.stderr], [EXIT.OK, read(at("report.json")), ""]);
-    const text = node([CLI, "assess", ...subjectArgs, ...responses]);
-    assert.equal(text.status, EXIT.OK);
-    assert.ok(text.stdout.includes("SIGNER_KEY_EXPOSURE THRESHOLD_MET_BY_EXPOSED_KEYS: 2 exposed, 2 required") && text.stdout.endsWith(`${DESIGNATION}\n`));
+    const text = node([CLI, "assess", ...subjectArgs, ...responses, "--expect-singleton", SINGLETON]);
+    assert.deepEqual([text.status, text.stdout, text.stderr], [EXIT.OK, read(at("report.txt")), ""]);
   });
 
   test("T-ACB-08 usage errors, missing files and refused inputs each have their exit code and write no report", () => {
-    const responses = ["--account-responses", at("account.response.json"), "--signer-responses", at("signers.response.json")];
     for (const args of [[], ["send"], ["plan"], ["plan", ...subjectArgs, "--json"], ["plan", ...subjectArgs, "--chain", "1"], ["plan", "--chain", "01", "--account", EXAMPLE_ACCOUNT, "--block", "1"],
-      ["plan", ...subjectArgs, "--expect-singleton", SINGLETON], ["plan", ...subjectArgs, "--account-responses", "--json"], ["assess", ...subjectArgs], ["assess", ...subjectArgs, ...responses, "--url", "x"], ["assess", ...subjectArgs, ...responses, "--expect-singleton", "0x12"]]) {
+      ["plan", ...subjectArgs, "--expect-singleton", SINGLETON], ["plan", ...subjectArgs, "--account-responses", "--json"], ["assess", ...subjectArgs], ["assess", ...subjectArgs, ...responses, "--url", "x"],
+      ["assess", ...subjectArgs, ...responses, "--expect-singleton", "0x12"], ["assess", ...subjectArgs, ...responses, "--json", "--json"]]) {
       const run = node([CLI, ...args]);
       assert.deepEqual([run.status, run.stdout], [EXIT.USAGE, ""], args.join(" "));
     }
@@ -121,9 +143,11 @@ describe("T-ACB command line and example package", () => {
     assert.deepEqual([missing.status, missing.stdout], [EXIT.NO_INPUT, ""]);
     const swapped = node([CLI, "assess", ...subjectArgs, "--account-responses", at("signers.response.json"), "--signer-responses", at("account.response.json")]);
     assert.deepEqual([swapped.status, swapped.stdout], [EXIT.REFUSED, ""]);
-    assert.match(swapped.stderr, /^REFUSED [A-Z_]+ \(account stage\)/);
+    assert.match(swapped.stderr, /^REFUSED RESPONSE_ID_UNEXPECTED \(account stage\)/);
+    const otherAccount = node([CLI, "assess", "--chain", "1", "--account", `0x${"6".repeat(40)}`, "--block", "1000", ...responses]);
+    assert.deepEqual([otherAccount.status, otherAccount.stdout, otherAccount.stderr.startsWith("REFUSED RESPONSE_ID_UNEXPECTED (account stage)")], [EXIT.REFUSED, "", true], "the example's answers are not answers about another account");
     const otherBlock = node([CLI, "assess", "--chain", "1", "--account", EXAMPLE_ACCOUNT, "--block", "999", ...responses]);
-    assert.deepEqual([otherBlock.status, otherBlock.stderr.startsWith("REFUSED BLOCK_NUMBER_MISMATCH")], [EXIT.REFUSED, true]);
+    assert.deepEqual([otherBlock.status, otherBlock.stdout], [EXIT.REFUSED, ""]);
   });
 
   test("T-ACB-09 the example is a WWIP 0.1 package: the offline verifier passes it against the identity held here and fails it against another", () => {
@@ -136,22 +160,32 @@ describe("T-ACB command line and example package", () => {
     const other = check(`${EXAMPLE_IDENTITY.startsWith("0") ? "1" : "0"}${EXAMPLE_IDENTITY.slice(1)}`);
     assert.deepEqual([other.status, other.result.outcome], [1, "NEGATIVE"]);
   });
+
+  test("T-ACB-10 a reader of standard output that has gone away is an output failure: exit 73 and no stack trace", async () => {
+    const child = spawn(process.execPath, [CLI, "plan", ...subjectArgs], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] });
+    child.stdout.destroy();
+    let stderr = "";
+    child.stderr.on("data", (d: Buffer) => (stderr += d.toString("utf8")));
+    const status = await new Promise<number | null>((resolve) => child.on("close", (c) => resolve(c)));
+    assert.deepEqual([status, stderr], [EXIT.OUTPUT_FAILED, ""]);
+  });
 });
 
 describe("T-ACB documents and synthetic inputs", () => {
   const readme = read("packages/account-control/README.md");
 
-  test("T-ACB-10 the README carries the designation, every fixed non-claim, the six methods and both values, and promises no protection", () => {
+  test("T-ACB-11 the README carries the designation, every fixed non-claim, the six methods and both values, and promises no protection", () => {
     assert.ok(readme.includes("**Status: experimental, pre-release and unaudited.**"));
     for (const id of DOES_NOT_ESTABLISH) assert.ok(readme.includes(`\`${id}\``), id);
-    for (const m of READ_METHODS) assert.ok(readme.includes(`\`${m}\``), m);
-    for (const v of ["THRESHOLD_MET_BY_EXPOSED_KEYS", "NOT_ESTABLISHED", "ADVERSARY_DERIVES_SECP256K1_PRIVATE_KEY_FROM_PUBLIC_KEY"]) assert.ok(readme.includes(v), v);
+    for (const m of METHODS) assert.ok(readme.includes(`\`${m}\``), m);
+    for (const v of ["THRESHOLD_MET_BY_EXPOSED_KEYS", "NOT_ESTABLISHED", "ADVERSARY_DERIVES_SECP256K1_PRIVATE_KEY_FROM_PUBLIC_KEY", "KEY_EXISTENCE_ASSUMED", "NO_CODE", "DELEGATED"]) assert.ok(readme.includes(v), v);
     assert.ok(readme.includes("There is no favourable value, on purpose."));
     assert.doesNotMatch(readme, /quantum[- ](?:safe|secure|proof|resistant)|post-quantum secur|guarantee|tamper-proof|risk[- ]free/i);
-    assert.ok(readme.includes("WalletWall is not\naffiliated with it") || readme.includes("WalletWall is not affiliated with it"));
+    assert.ok(readme.replace(/\s+/g, " ").includes("WalletWall is not affiliated with it"));
+    assert.doesNotMatch(readme, /SINGLE_KEY|OUTGOING_TRANSACTION\b/, "names the reader no longer uses");
   });
 
-  test("T-ACB-11 every address in the package is synthetic: one digit repeated, the list marker or zero", () => {
+  test("T-ACB-12 every address in the package is synthetic: one digit repeated, the list marker or zero", () => {
     const addresses = (text: string): string[] => [...text.matchAll(/0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/g)].map((m) => m[0].toLowerCase());
     const synthetic = (a: string): boolean => /^0x(.)\1{39}$/.test(a) || a === SENTINEL || a === ZERO_ADDRESS;
     let seen = 0;

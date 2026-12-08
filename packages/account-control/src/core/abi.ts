@@ -13,22 +13,22 @@ const DECIMAL_RE = /^(?:0|[1-9][0-9]{0,19})$/;
 const WORD = 64;
 const ZERO_PAD = "0".repeat(24);
 
-/** Byte data: "0x" and an even number of hex digits, within the size limit. */
+/** Byte data: "0x" and an even number of hex digits, within the size limit. The prefix has one spelling; digits are folded. */
 export function hexData(value: unknown): string | null {
-  if (typeof value !== "string" || value.length > LIMITS.hexChars + 2) return null;
+  if (typeof value !== "string" || value.length > LIMITS.hexChars + 2 || !value.startsWith("0x")) return null;
   const lower = value.toLowerCase();
   return DATA_RE.test(lower) ? lower : null;
 }
 
 /** A JSON-RPC quantity: "0x0", or "0x" and hex digits with no leading zero, at most 256 bits. */
 export function quantity(value: unknown): bigint | null {
-  if (typeof value !== "string" || value.length > 66) return null;
+  if (typeof value !== "string" || value.length > 66 || !value.startsWith("0x")) return null;
   const lower = value.toLowerCase();
   return QUANTITY_RE.test(lower) ? BigInt(lower) : null;
 }
 
 export function address(value: unknown): string | null {
-  if (typeof value !== "string" || value.length !== 42) return null;
+  if (typeof value !== "string" || value.length !== 42 || !value.startsWith("0x")) return null;
   const lower = value.toLowerCase();
   return ADDRESS_RE.test(lower) ? lower : null;
 }

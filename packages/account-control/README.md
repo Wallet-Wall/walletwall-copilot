@@ -38,11 +38,15 @@ node scripts/account-control.ts assess --chain 1 --account 0x... --block 2100000
 ```
 
 Each request file is one JSON-RPC 2.0 batch. A plan contains six read methods and no other (`eth_chainId`,
-`eth_getBlockByNumber`, `eth_getCode`, `eth_getStorageAt`, `eth_getTransactionCount`, `eth_call`), every read names the
-same block, and a call object carries a target and call data and nothing else. `assess` rebuilds both plans itself and
-matches the answers by id; it never takes the questions from the file that holds the answers. Save the answer bytes as
-received: a byte order mark, a second answer for one id or an id outside the plan refuses the file. Choose a block the
-chain has finalized. `--expect-singleton` takes the implementation address you expect a Safe account to delegate to.
+`eth_getBlockByNumber`, `eth_getCode`, `eth_getStorageAt`, `eth_getTransactionCount`, `eth_call`), every state read
+names the same block (one further request asks which block the node reports as finalized), and a call object carries
+a target and call data and nothing else. `assess` rebuilds both plans itself and matches the answers by id; it never
+takes the questions from the file that holds the answers. An answer carries nothing of its question but the id, so
+every id names what was asked (`<chain>/<block>/<address>/<reading>`): answers taken for another chain, block,
+account or signer are refused, not read as answers to this plan. Save the answer bytes as received: a byte order mark,
+a second answer for one id or an id outside the plan refuses the file. Choose a block the chain has finalized; a
+finalized block at the same height with another hash refuses the file. `--expect-singleton` takes the implementation
+address you expect a Safe account to delegate to; an expectation that does not hold is never passed over. `--expect-singleton` takes the implementation address you expect a Safe account to delegate to.
 
 Exit codes: 0 a report or a plan was written (read `assessment.value`; exit 0 does not say what the report found),
 2 the inputs were refused, 66 a named file could not be read, 64 usage, 70 internal error, 73 output failed.
@@ -51,7 +55,7 @@ Exit codes: 0 a report or a plan was written (read `assessment.value`; exit 0 do
 
 | Member | Meaning |
 | --- | --- |
-| `structure.kind` | `THRESHOLD_SIGNERS`, `SINGLE_KEY`, `DELEGATED_SINGLE_KEY`, `UNRECOGNIZED_CONTRACT` or `NOT_READ` |
+| `structure.kind` | `THRESHOLD_SIGNERS`, `NO_CODE`, `DELEGATED`, `UNRECOGNIZED_CONTRACT` or `NOT_READ`. `NO_CODE` and `DELEGATED` say what the address is, not who holds it |
 | `structure.signers[].keyStatus` | `SIGNATURE_EXPOSURE_OBSERVED`, `NO_OUTGOING_SIGNATURE_OBSERVED`, `CONTRACT_SIGNER`, `NOT_INFERRED` or `NOT_READ` |
 | `structure.otherPaths` | modules, guards, a fallback handler, a delegate: listed, never analysed |
 | `assessment.value` | `THRESHOLD_MET_BY_EXPOSED_KEYS` when the readings show at least the required number of exposed signer keys; otherwise `NOT_ESTABLISHED` |
@@ -79,22 +83,27 @@ No report establishes any of these, and every report says so:
 
 ### The key rule, and where it is defined
 
-On Ethereum (chain id 1) and its test networks Sepolia, Holesky and Hoodi, the transaction count of an account
-without code rises only through a transaction or an EIP-7702 authorization signed with that account's key. So a count
-above zero, or code that is an EIP-7702 delegation, means a signature by that key is on chain. This follows the
+On Ethereum (chain id 1) and its test networks Sepolia, Holesky and Hoodi, the transaction count of an address that a
+secp256k1 key controls rises only through a transaction or an EIP-7702 authorization signed with that key. So for such
+an address a count above zero (`TRANSACTION_COUNT_ABOVE_ZERO`) means a signature by that key is on chain, and so does
+code that is an EIP-7702 delegation (`EIP7702_DELEGATION`), which only a signed authorization can set. This follows the
 protocol rules in force when this was written; a later change to them needs the rule reviewed. Chains that admit
-unsigned system or deposit transactions break that inference. On every other chain the structure is still read, every
-signer is `NOT_INFERRED`, and the classification is `NOT_ESTABLISHED` with `KEY_RULE_NOT_DEFINED_FOR_CHAIN`.
+unsigned system or deposit transactions break that inference. On every other chain the structure is still read, a
+signer without contract code is `NOT_INFERRED`, and the classification is `NOT_ESTABLISHED` with
+`KEY_RULE_NOT_DEFINED_FOR_CHAIN`.
 
-One case the readings cannot tell apart: an address left by a contract creation that stored no code has no code and a
-count above zero, and no key at all. The rule reads it as an exposed key. That errs towards reporting exposure, never
-away from it; such an address cannot sign, so a rule that counts on it is weaker than it looks in another way.
+The readings cannot show that a key controls an address at all. An address left by a contract creation that stored no
+code has no code, a count of at least one and no key; an address nothing has been deployed to yet has no code and a
+count of zero. Every report whose answer rests on an address without code therefore carries `KEY_EXISTENCE_ASSUMED`.
+Read as a key, the first case errs towards reporting exposure; such an address cannot sign, so a rule that counts on
+it is weaker than it looks in another way. Readings that cannot both be true (a delegation on an address whose count
+is zero, a count above the protocol's maximum) are `NOT_READ`.
 
 ### Adapters
 
 | Adapter | Recognizes | Signers and rule |
 | --- | --- | --- |
-| `eoa` | an account without code, or with an EIP-7702 delegation | the account itself, 1 of 1 |
+| `address` | an address without code, or with an EIP-7702 delegation | the address itself as one presumed signer, 1 of 1 |
 | `safe` | a contract that answers `getOwners()`, `getThreshold()` and `VERSION()` consistently | its owners and threshold; up to 50 modules, guard, module guard and fallback handler from their storage slots |
 
 Both produce the same neutral structure, and the classification reads only that structure. Another account type is
@@ -119,8 +128,8 @@ That check establishes integrity relative to an identity you already hold. It do
 ## Layout and tests
 
 `src/core/` is pure: `vocabulary.ts`, `abi.ts` (strict decoding), `plan.ts`, `read.ts` (admission and the two
-adapters) and `assess.ts` (classification, report, command line). It imports the shared `canonicalize` and strict JSON
-reader and nothing else. `scripts/account-control.ts` adds file reading and the exit code. The reader computes no
+adapters) and `assess.ts` (classification, report, command line). Its own modules import the shared `canonicalize` and
+strict JSON reader and no Node.js module. `scripts/account-control.ts` adds file reading and the exit code. The reader computes no
 digest; the selector and slot constants are recomputed in the tests by an independent Keccak-256.
 
 `npm run verify:account-control` runs `test/reader.test.ts` (T-AC) and `test/boundary.test.ts` (T-ACB). Every address,
