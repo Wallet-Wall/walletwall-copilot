@@ -12,7 +12,7 @@ If the `walletwall` tools are not available in this conversation, say so and giv
 ## Method
 
 1. Identify the exact claim being evaluated.
-2. Read `walletwall://policies/authority` when exact authority semantics matter, and `walletwall://schemas/claims` for which observation origins and source kinds may establish or only corroborate each claim type.
+2. Read `walletwall://policies/authority` when exact authority semantics matter, and `walletwall://schemas/claims` for which observation origins and source kinds may establish or only corroborate each claim type. If your host does not expose MCP resources, read the same content from this skill's folder: `references/policies-authority.json` and `references/schemas-claims.json`.
 3. Call `trace_provenance` for the relevant assertion.
 4. Identify the upstream authority and every derivation/transport step.
 5. Determine whether apparently separate evidence records share an upstream source.

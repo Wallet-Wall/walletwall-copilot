@@ -1,0 +1,503 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "wwepVersion": {
+      "type": "string",
+      "const": "0.1"
+    },
+    "registryVersion": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9 _.:/+-]{0,128}$"
+    },
+    "rulesVersion": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9 _.:/+-]{0,128}$"
+    },
+    "sources": {
+      "maxItems": 64,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CHAIN_STATE",
+              "ISSUER_PUBLICATION",
+              "PROVIDER_ENDPOINT",
+              "USER_INPUT",
+              "WALLETWALL_RULES"
+            ]
+          },
+          "authorityId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+          },
+          "transport": {
+            "type": "object",
+            "properties": {
+              "retrievedVia": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9 _.:/+-]{0,128}$"
+              }
+            },
+            "required": [
+              "retrievedVia"
+            ],
+            "additionalProperties": false
+          },
+          "independenceGroup": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+          }
+        },
+        "required": [
+          "id",
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "observations": {
+      "maxItems": 128,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+          },
+          "sourceId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "CHAIN_OBSERVED",
+              "AUTHORITY_ATTESTED",
+              "PROVIDER_OBSERVED",
+              "USER_SUPPLIED",
+              "WALLETWALL_DERIVED"
+            ]
+          },
+          "observedAt": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+          },
+          "finality": {
+            "type": "string",
+            "enum": [
+              "FINALIZED",
+              "UNFINALIZED",
+              "UNKNOWN_FINALITY"
+            ]
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "VALUE",
+              "NO_RESULT",
+              "ERROR"
+            ]
+          },
+          "subject": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+            },
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9 _.:/+-]{0,128}$"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "payload": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+            },
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9 _.:/+-]{0,128}$"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "sourceId",
+          "origin",
+          "observedAt",
+          "finality",
+          "result",
+          "subject",
+          "payload"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "assertions": {
+      "maxItems": 128,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+          },
+          "claimType": {
+            "type": "string",
+            "enum": [
+              "ASSET_IDENTITY",
+              "TOKEN_BALANCE_AT_BLOCK",
+              "TOKEN_USD_PRICE",
+              "TOKEN_USD_VALUE",
+              "VAULT_TECHNICAL_READINESS"
+            ]
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "CHAIN_OBSERVED",
+              "AUTHORITY_ATTESTED",
+              "PROVIDER_OBSERVED",
+              "USER_SUPPLIED",
+              "WALLETWALL_DERIVED"
+            ]
+          },
+          "temporality": {
+            "type": "string",
+            "enum": [
+              "CURRENT",
+              "PINNED"
+            ]
+          },
+          "subject": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+            },
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9 _.:/+-]{0,128}$"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+                },
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9 _.:/+-]{0,128}$"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observationIds": {
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+            }
+          },
+          "derivationId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+          },
+          "assertedAt": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+          },
+          "limitations": {
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "NO_SOURCE",
+                "NO_RESULT",
+                "DANGLING_REFERENCE",
+                "TRANSPORT_FIDELITY_NOT_VERIFIED",
+                "NOT_FINALIZED",
+                "FINALITY_UNKNOWN",
+                "STALE_EVIDENCE",
+                "FRESHNESS_UNKNOWN",
+                "OBSERVATION_FROM_FUTURE",
+                "NO_AUTHORITATIVE_OBSERVATION",
+                "NON_AUTHORITATIVE_ONLY",
+                "INSUFFICIENT_INDEPENDENT_CORROBORATION",
+                "DUPLICATE_EVIDENCE_COLLAPSED",
+                "ORIGIN_SOURCE_KIND_MISMATCH",
+                "AUTHORITY_ID_MISMATCH",
+                "SUBJECT_MISMATCH",
+                "INVALID_SUBJECT",
+                "VALUE_MISMATCH",
+                "OBSERVATION_DISAGREEMENT",
+                "NOT_IN_REGISTRY",
+                "CHAIN_NOT_IN_REGISTRY",
+                "REGISTRY_MISMATCH",
+                "REGISTRY_VERIFIED_POINT_IN_TIME",
+                "SYMBOL_NOT_AUTHORITY",
+                "POLICY_MISSING",
+                "DERIVATION_MISSING",
+                "DERIVATION_NOT_PERMITTED",
+                "MISSING_REQUIRED_DEPENDENCY",
+                "DEPENDENCY_CYCLE",
+                "DEPENDENCY_SUPERSEDED",
+                "PINNED_DEPENDENCY_FOR_CURRENT_CLAIM",
+                "RULES_UNKNOWN",
+                "WALLETWALL_DERIVED_NOT_UPSTREAM_AUTHORITY",
+                "CONFLICT_DECLARED",
+                "CONFLICT_DETECTED",
+                "SUPERSEDED",
+                "REGISTRY_VERSION_MISMATCH",
+                "RULES_VERSION_MISMATCH",
+                "PRICE_IS_PROVIDER_OBSERVATION",
+                "INVALID_VALUE"
+              ]
+            }
+          },
+          "declared": {
+            "type": "object",
+            "properties": {
+              "supportState": {
+                "type": "string",
+                "enum": [
+                  "ESTABLISHED",
+                  "SUPPORTED",
+                  "PARTIAL",
+                  "CONFLICTING",
+                  "STALE",
+                  "SUPERSEDED",
+                  "UNKNOWN",
+                  "NOT_ESTABLISHED"
+                ]
+              },
+              "freshnessState": {
+                "type": "string",
+                "enum": [
+                  "CURRENT",
+                  "STALE",
+                  "PINNED",
+                  "UNKNOWN_FRESHNESS"
+                ]
+              },
+              "finalityState": {
+                "type": "string",
+                "enum": [
+                  "FINALIZED",
+                  "UNFINALIZED",
+                  "UNKNOWN_FINALITY"
+                ]
+              },
+              "independentCorroboration": {
+                "type": "string",
+                "pattern": "^[0-9]{1,3}$"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "claimType",
+          "origin",
+          "temporality",
+          "subject",
+          "value",
+          "observationIds",
+          "assertedAt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "derivations": {
+      "maxItems": 64,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+          },
+          "ruleId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+          },
+          "rulesVersion": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9 _.:/+-]{0,128}$"
+          },
+          "inputAssertionIds": {
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+            }
+          },
+          "outputAssertionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+          }
+        },
+        "required": [
+          "id",
+          "ruleId",
+          "rulesVersion",
+          "inputAssertionIds",
+          "outputAssertionId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "conflicts": {
+      "maxItems": 32,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+          },
+          "assertionIds": {
+            "minItems": 2,
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "VALUE_DISAGREEMENT",
+              "AUTHORITY_DISAGREEMENT",
+              "SUBJECT_DISAGREEMENT"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "assertionIds",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "supersessions": {
+      "maxItems": 64,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+          },
+          "supersededAssertionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+          },
+          "supersedingAssertionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+          },
+          "effectiveAt": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "CORRECTED",
+              "NEWER_OBSERVATION",
+              "RULES_UPDATED",
+              "REGISTRY_UPDATED"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "supersededAssertionId",
+          "supersedingAssertionId",
+          "effectiveAt",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "wwepVersion",
+    "sources",
+    "observations",
+    "assertions",
+    "derivations"
+  ],
+  "additionalProperties": false
+}
