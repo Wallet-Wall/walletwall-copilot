@@ -14,7 +14,7 @@ If the `walletwall` tools are not available in this conversation, say so and giv
 For each material claim:
 
 1. State the claim precisely.
-2. Identify the evidence required to support it (`walletwall://schemas/claims` lists the required subject, value and observation shape per claim type).
+2. Identify the evidence required to support it (`walletwall://schemas/claims` lists the required subject, value and observation shape per claim type; if your host does not expose MCP resources, read the same content from this skill's folder: `references/schemas-claims.json`).
 3. Identify the evidence actually present.
 4. Call `inspect_evidence` for support, freshness, finality, limitations, and conflicts.
 5. Call `check_invariants` before relying on the bundle.

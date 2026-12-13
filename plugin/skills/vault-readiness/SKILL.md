@@ -12,7 +12,7 @@ If the `walletwall` tools are not available in this conversation, say so and giv
 ## Workflow
 
 1. Identify the exact asset by chain ID and contract address. A symbol alone is not identity.
-2. Inventory the evidence actually supplied. Do not fabricate observations, providers, authorities, balances, permissions, prices, routes, or execution results. If you assemble WWEP evidence from the user's measurements, follow `walletwall://schemas/claims` exactly; `walletwall://examples/vault-readiness-established` is a complete synthetic input and `walletwall://examples/vault-readiness-not-established` shows incomplete evidence that stays `NOT_ESTABLISHED`.
+2. Inventory the evidence actually supplied. Do not fabricate observations, providers, authorities, balances, permissions, prices, routes, or execution results. If you assemble WWEP evidence from the user's measurements, follow `walletwall://schemas/claims` exactly; `walletwall://examples/vault-readiness-established` is a complete synthetic input and `walletwall://examples/vault-readiness-not-established` shows incomplete evidence that stays `NOT_ESTABLISHED`. If your host does not expose MCP resources, read the same content from this skill's folder: `references/schemas-claims.json`, `references/examples-vault-readiness-established.json` and `references/examples-vault-readiness-not-established.json`.
 3. Call `resolve_asset` when deployment identity is relevant.
 4. Call `inspect_evidence` and `check_invariants` before drawing a readiness conclusion.
 5. Call `trace_provenance` when authority, derivation, independence, or contradiction matters.
