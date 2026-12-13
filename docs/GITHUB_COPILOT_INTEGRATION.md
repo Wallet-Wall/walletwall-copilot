@@ -67,7 +67,9 @@ The server itself is proven to launch and answer over real stdio from the same b
 - Capabilities advertised: `tools`, `resources`. No prompts, sampling, logging, roots or elicitation.
 - Resources use the `walletwall://` scheme.
 - Tool annotations: `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false` on every tool.
-- Responses return both `structuredContent` and a text rendering. No `outputSchema` is declared in 0.1 (deferred).
+- Every tool declares an `outputSchema` (JSON Schema 2020-12, closed at every level; `packages/mcp/src/output.ts`, recorded in `security/tool-manifest.json`). Responses return `structuredContent` and the same JSON as text. A result outside its declared contract is never returned: the call fails closed as a tool error with code `OUTPUT_CONTRACT`.
+- An unknown resource URI is answered with the MCP resource-not-found error (`-32002`).
+- `createServer({ deployment: "remote" })` is for adapters that serve the engine over a network: only the deployment wording of the server instructions changes (no local or offline claim). Tools, schemas, resources and results are the same under every profile; `local` is the default.
 
 ## Canvas
 
