@@ -98,6 +98,12 @@ const evaluatedAssertion = object({
   digest,
 });
 
+/**
+ * The assertion readiness suggests. Its limitations are the union, without repeats, of both inputs' limitations, so
+ * they can number more than the 32 an input assertion may list, never more than there are codes.
+ */
+const suggestedAssertion = AssertionSchema.extend({ limitations: z.array(z.enum(LIMITATION_CODES)).max(LIMITATION_CODES.length) });
+
 const map = <T extends z.ZodType>(value: T) => z.record(text, value);
 const provAttributes = map(z.union([text, z.boolean(), z.null()]));
 const provDerivation = object({ "prov:generatedEntity": text, "prov:usedEntity": text });
@@ -172,17 +178,37 @@ const OUTPUTS: ReadonlyMap<string, z.ZodType> = new Map<string, z.ZodType>([
       limitations,
       doesNotEstablish: texts,
       suggestedDerivation: DerivationSchema,
-      suggestedAssertion: AssertionSchema,
+      suggestedAssertion,
       resultDigest: digest,
     }),
   ],
 ]);
 
-/** The JSON Schema (draft 2020-12) a tool declares as its `outputSchema`. */
+/**
+ * `{"type": [a, b]}` rewritten as `{"anyOf": [{"type": a}, {"type": b}]}`: the same values are valid, and validators in
+ * strict mode (Ajv's `strictTypes`) accept it. A union with sibling keywords would need them placed per branch, so it
+ * is refused here rather than rewritten.
+ */
+function withoutTypeUnions(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(withoutTypeUnions);
+  if (node === null || typeof node !== "object") return node;
+  const rewritten: Record<string, unknown> = Object.fromEntries(Object.entries(node).map(([key, value]) => [key, withoutTypeUnions(value)]));
+  if (!Array.isArray(rewritten.type)) return rewritten;
+  const { type, ...siblings } = rewritten;
+  if (Object.keys(siblings).length > 0) throw new Error("A type union with sibling keywords cannot be rewritten.");
+  return { anyOf: (type as unknown[]).map((member) => ({ type: member })) };
+}
+
+/**
+ * The JSON Schema a tool declares as its `outputSchema`, in MCP's default dialect (2020-12). It carries no `$schema`:
+ * a client whose validator checks schemas against its own meta-schema (Ajv's default) cannot compile one that names the
+ * 2020-12 meta-schema, while every keyword used here means the same in draft-07. Unions are written with anyOf.
+ */
 export function outputJsonSchema(name: string): Record<string, unknown> {
   const schema = OUTPUTS.get(name);
   if (schema === undefined) throw new Error("This tool has no output contract.");
-  return z.toJSONSchema(schema, { target: "draft-2020-12", reused: "inline" });
+  const { $schema: _dialect, ...contract } = z.toJSONSchema(schema, { target: "draft-2020-12", reused: "inline" });
+  return withoutTypeUnions(contract) as Record<string, unknown>;
 }
 
 /** True only when `result` matches the named tool's output contract exactly. An unknown tool has no valid result. */

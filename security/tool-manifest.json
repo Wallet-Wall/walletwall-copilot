@@ -539,7 +539,6 @@
         "additionalProperties": false
       },
       "outputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "claimType": {
@@ -842,7 +841,7 @@
                 "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
               },
               "limitations": {
-                "maxItems": 32,
+                "maxItems": 40,
                 "type": "array",
                 "items": {
                   "type": "string",
@@ -939,7 +938,8 @@
               "subject",
               "value",
               "observationIds",
-              "assertedAt"
+              "assertedAt",
+              "limitations"
             ],
             "additionalProperties": false
           },
@@ -1494,7 +1494,6 @@
         "additionalProperties": false
       },
       "outputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "pass": {
@@ -1522,9 +1521,13 @@
                   "type": "string"
                 },
                 "assertionId": {
-                  "type": [
-                    "string",
-                    "null"
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
                   ]
                 },
                 "rule": {
@@ -2079,7 +2082,6 @@
         "additionalProperties": false
       },
       "outputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "wwepVersion": {
@@ -2299,9 +2301,13 @@
                         ]
                       },
                       "observationId": {
-                        "type": [
-                          "string",
-                          "null"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       },
                       "requiredKeys": {
@@ -2384,9 +2390,13 @@
                   }
                 },
                 "supersededBy": {
-                  "type": [
-                    "string",
-                    "null"
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
                   ]
                 },
                 "dependencies": {
@@ -2412,9 +2422,13 @@
                   "additionalProperties": false
                 },
                 "policyId": {
-                  "type": [
-                    "string",
-                    "null"
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
                   ]
                 },
                 "digest": {
@@ -2558,7 +2572,6 @@
         "additionalProperties": false
       },
       "outputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "observation": {
@@ -2669,9 +2682,13 @@
             "pattern": "^[a-f0-9]{64}$"
           },
           "balanceDecimal": {
-            "type": [
-              "string",
-              "null"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },
@@ -2716,7 +2733,6 @@
         "additionalProperties": false
       },
       "outputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "resolution": {
@@ -3693,7 +3709,6 @@
         "additionalProperties": false
       },
       "outputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "target": {
@@ -3751,10 +3766,16 @@
                     "type": "string"
                   },
                   "additionalProperties": {
-                    "type": [
-                      "string",
-                      "boolean",
-                      "null"
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   }
                 }
@@ -3770,10 +3791,16 @@
                     "type": "string"
                   },
                   "additionalProperties": {
-                    "type": [
-                      "string",
-                      "boolean",
-                      "null"
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   }
                 }
@@ -3789,10 +3816,16 @@
                     "type": "string"
                   },
                   "additionalProperties": {
-                    "type": [
-                      "string",
-                      "boolean",
-                      "null"
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   }
                 }
@@ -3935,9 +3968,13 @@
                   ]
                 },
                 "id": {
-                  "type": [
-                    "string",
-                    "null"
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
                   ]
                 }
               },

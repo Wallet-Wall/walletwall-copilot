@@ -52,6 +52,17 @@ describe("output contract checks (engine side)", () => {
   });
 });
 
+describe("readiness suggestion contract", () => {
+  test("the suggested assertion stays closed: an extra key or an unknown limitation code inside it is refused", () => {
+    const ready = resultOf("assess_vault_readiness", readinessArgs());
+    const suggestion = ready.suggestedAssertion as Record<string, unknown>;
+    assert.equal(checkToolOutput("assess_vault_readiness", ready), true);
+    assert.equal(checkToolOutput("assess_vault_readiness", { ...ready, suggestedAssertion: { ...suggestion, extra: 1 } }), false, "extra key");
+    const codes = suggestion.limitations as string[];
+    assert.equal(checkToolOutput("assess_vault_readiness", { ...ready, suggestedAssertion: { ...suggestion, limitations: [...codes, "NOT_A_CODE"] } }), false, "unknown code");
+  });
+});
+
 describe("tool call results (server side)", () => {
   test("a valid result is returned as JSON text and identical structured content", () => {
     const outcome = callTool("resolve_asset", { symbol: "USDC" });

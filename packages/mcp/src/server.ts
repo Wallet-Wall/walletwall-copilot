@@ -24,7 +24,7 @@ const CONTRACT =
 
 const INSTRUCTIONS: Readonly<Record<Deployment, string>> = {
   local: `WalletWall evidence engine. Local, offline and read-only. It evaluates structured WWEP evidence you supply; it does not fetch chain data, hold keys, sign, or route transactions. ${CONTRACT}`,
-  remote: `WalletWall evidence engine, served remotely and read-only. It evaluates structured WWEP evidence you supply against bundled point-in-time policies and references; it does not fetch chain data, hold keys, sign, or route transactions. ${CONTRACT}`,
+  remote: `WalletWall evidence engine, served remotely. Its evaluation is offline (it makes no outbound requests) and read-only: it evaluates structured WWEP evidence you supply against bundled point-in-time policies and references; it does not fetch chain data, hold keys, sign, or route transactions. ${CONTRACT}`,
 };
 
 /** MCP resource-not-found (-32002). The SDK sends a thrown error's numeric `code` and `message` as they are. */
@@ -63,7 +63,8 @@ export function toolCallResult(name: string, outcome: CallOutcome): ToolCallResu
  * Input validation and error formatting are done here so that errors never echo caller-supplied values.
  */
 export function createServer(options: ServerOptions = {}): Server {
-  const deployment = options.deployment ?? "local";
+  // Only an absent profile means local; anything else must name a profile exactly.
+  const deployment = options.deployment === undefined ? "local" : options.deployment;
   if (deployment !== "local" && deployment !== "remote") throw new Error("Unknown deployment profile.");
   const server = new Server(
     { name: ENGINE_NAME, title: ENGINE_TITLE, version: ENGINE_VERSION },

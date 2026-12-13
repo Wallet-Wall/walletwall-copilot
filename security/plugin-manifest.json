@@ -31,8 +31,8 @@
     "walletwall-evidence",
     "walletwall-evidence-audit"
   ],
-  "toolManifestSha512": "639fb04c490d03f274e3f3a2852358419850f0618b9fe6b240eb31e55d142ddb3ffe86097b973ee975bce886add62db2dc77fb1b048a12458d056d0e803cd5a4",
-  "serverBundleSha512": "4d45e2996584444aa3d7d1d1759fef9f426bda60574961346818e8c590fdf12c791b971cc1b05ec1e25c0636b58276679ee48cc027bfefdb916f2cc2372f19ee",
+  "toolManifestSha512": "4d5f41a1e8b069b66fd7752e1eb9dc5752eb405d7762e90f755a9ce09515bbca5ae2814c4a72b3314741e29589b6f7d95f613cca8b4b3f126d281cfd1416ab92",
+  "serverBundleSha512": "12cf1a541b372ad15aeec9f40b46288f65fed46b8f7a05652d1afd5ff7f564458a68efc57531f926b54cebc7758c58db5049f219ff02c9bbbba4c7f2b61467fa",
   "files": [
     {
       "path": "plugin/.claude-plugin/plugin.json",
@@ -161,8 +161,8 @@
     },
     {
       "path": "plugin/server/walletwall-mcp.mjs",
-      "sha512": "4d45e2996584444aa3d7d1d1759fef9f426bda60574961346818e8c590fdf12c791b971cc1b05ec1e25c0636b58276679ee48cc027bfefdb916f2cc2372f19ee",
-      "bytes": 1034573
+      "sha512": "12cf1a541b372ad15aeec9f40b46288f65fed46b8f7a05652d1afd5ff7f564458a68efc57531f926b54cebc7758c58db5049f219ff02c9bbbba4c7f2b61467fa",
+      "bytes": 1035465
     },
     {
       "path": "plugin/skills/vault-readiness/SKILL.md",
