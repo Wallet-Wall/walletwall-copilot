@@ -138,6 +138,16 @@ describe("MCPB manifest", () => {
   test("the listed tools are exactly the tools of the tool manifest", () => {
     assert.deepEqual(m.tools.map((t) => t.name).sort(), [...tools].sort());
   });
+
+  test("every repository link names the canonical repository, not its former name", () => {
+    const repository = json<{ repository: string }>("plugin/plugin.json").repository;
+    const links = m as unknown as { repository: { url: string }; homepage: string; documentation: string; support: string };
+    assert.equal(links.repository.url, `${repository}.git`);
+    assert.equal(links.homepage, repository);
+    assert.equal(links.documentation, `${repository}/blob/main/README.md`);
+    assert.equal(links.support, `${repository}/issues`);
+    assert.doesNotMatch(JSON.stringify(m), /walletwallrus/);
+  });
 });
 
 describe("server.json for the official MCP Registry", () => {

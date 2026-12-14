@@ -12,7 +12,7 @@
     {
       "registryType": "mcpb",
       "identifier": "https://github.com/Wallet-Wall/walletwall-copilot/releases/download/v0.2.2/walletwall.mcpb",
-      "fileSha256": "2be4e077f2946d393714b20ae2676eb8b741755a703f0c9dd75f0dffd7afa372",
+      "fileSha256": "b979e427f2f374825ee01652c04b1158c724a121b589f8eca94dd859e33d6939",
       "transport": {
         "type": "stdio"
       }
