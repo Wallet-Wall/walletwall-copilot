@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join, relative } from "node:path";
-import { describe, test } from "node:test";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { after, before, describe, test } from "node:test";
 import { INTEGRITY_POLICY, SHA256_HEX, SHA512_HEX, recordedDigest } from "../../../../scripts/integrity-policy.ts";
 import { ROOT } from "../support/harness.ts";
+import { createOwnedRun } from "../support/owned-temp.ts";
 
 const read = (path: string): string => readFileSync(`${ROOT}${path}`, "utf8").replace(/\r\n/g, "\n");
 const flatten = (value: unknown): string[] => {
@@ -11,11 +13,39 @@ const flatten = (value: unknown): string[] => {
   if (value === null || typeof value !== "object") return [];
   return Object.values(value as Record<string, unknown>).flatMap(flatten);
 };
-const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+const walk = (dir: string, root: string = ROOT): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
   const path = join(dir, entry.name);
   if (entry.name === "node_modules" || entry.name === ".git") return [];
-  return entry.isDirectory() ? walk(path) : [relative(ROOT, path).replaceAll("\\", "/")];
+  return entry.isDirectory() ? walk(path, root) : [relative(root, path).replaceAll("\\", "/")];
 });
+
+// Local build outputs that `npm run build:claude-directory` and `npm run build:wallprint-public` write into the
+// Git-ignored dist/ folder. They are not repository files. A file beneath one of them is skipped only while Git neither
+// tracks it nor would stage it (untracked and ignored); every other file, tracked or not, is scanned.
+const DISPOSABLE_BUILD_OUTPUTS = Object.freeze(["dist/claude-directory/", "dist/wallprint-public/"]);
+const SHA256_COMPUTATION = /(?:createHash|digest)\(["']sha256["']|sha256Hex\(/;
+
+/** Untracked files that Git ignores beneath the declared build outputs of the checkout at `root`. */
+const disposableBuildOutput = (root: string, env: NodeJS.ProcessEnv): ReadonlySet<string> =>
+  new Set(
+    execFileSync("git", ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", ...DISPOSABLE_BUILD_OUTPUTS], { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
+      .split("\0")
+      .filter(Boolean),
+  );
+
+/** The files of the checkout at `root` that compute SHA-256. The generated plugin bundle has its own test below. */
+const sha256ComputationSites = (root: string, env: NodeJS.ProcessEnv = process.env): string[] => {
+  const disposable = disposableBuildOutput(root, env);
+  return walk(root.replace(/[\\/]$/, ""), root)
+    .filter((path) => /\.(?:ts|mjs)$/.test(path))
+    .filter((path) => path !== "plugin/server/walletwall-mcp.mjs")
+    .filter((path) => !disposable.has(path))
+    .filter((path) => SHA256_COMPUTATION.test(readFileSync(join(root, path), "utf8")))
+    .sort();
+};
+
+/** Every SHA-256 record beneath security/ in the checkout at `root`, whether Git tracks it or not. */
+const sha256Records = (root: string): string[] => walk(join(root, "security"), root).filter((path) => path.endsWith(".sha256")).sort();
 
 // Independent guardrail: changing the declarative policy alone must never self-authorize a new SHA-256 exception.
 const EXPECTED_SHA256_EXCEPTION_PATHS = Object.freeze([
@@ -95,7 +125,7 @@ describe("integrity policy: algorithm means purpose, not whichever helper a file
   });
 
   test("recursive security SHA-256 records are an exact closed set", () => {
-    const actual = walk(`${ROOT}security`).filter((path) => path.endsWith(".sha256")).sort();
+    const actual = sha256Records(ROOT);
     const allowed = ["security/history/v0.3.0/plugin-artifact.sha256", "security/mcpb.sha256"].sort();
     assert.deepEqual(actual, allowed);
     assert.match(recordedDigest(read("security/mcpb.sha256")), SHA256_HEX);
@@ -105,11 +135,7 @@ describe("integrity policy: algorithm means purpose, not whichever helper a file
   });
 
   test("SHA-256 computation exists only at classified source or regression sites", () => {
-    const candidates = walk(ROOT.replace(/[\\/]$/, ""))
-      .filter((path) => /\.(?:ts|mjs)$/.test(path))
-      .filter((path) => path !== "plugin/server/walletwall-mcp.mjs");
-    const hits = candidates.filter((path) => /(?:createHash|digest)\(["']sha256["']|sha256Hex\(/.test(read(path)));
-    assert.deepEqual(hits.sort(), [...ALLOWED_SHA256_COMPUTATION_FILES].sort());
+    assert.deepEqual(sha256ComputationSites(ROOT), [...ALLOWED_SHA256_COMPUTATION_FILES].sort());
   });
 
   test("generated bundle is not an independent SHA-256 authority", () => {
@@ -175,5 +201,100 @@ describe("integrity policy: algorithm means purpose, not whichever helper a file
     assert.match(mcpb, /WalletWall integrity fingerprint \| `security\/mcpb\.sha512`/);
     assert.match(mcpb, /MCP Registry compatibility digest \| `security\/mcpb\.sha256`/);
     assert.match(mcpb, /retained only for the Registry `fileSha256` field/);
+  });
+});
+
+// Regression controls for the scans above, run on throwaway Git checkouts shaped like this one. A local build must not
+// fail the policy, and nothing Git tracks or could stage may slip past it.
+describe("integrity policy scans: local build output is not a repository file, everything else is", () => {
+  // Assembled at run time so that this file is not itself a SHA-256 computation site.
+  const COMPUTES = `export const id = (bytes: Uint8Array): string => createHash(${JSON.stringify(["sha", "256"].join(""))}).update(bytes).digest("hex");\n`;
+  type Row = { path: string; git: "tracked" | "force-added" | "untracked"; scanned: boolean; why: string };
+  // In a checkout whose .gitignore ignores dist/, as this repository's does.
+  const IGNORING_DIST: readonly Row[] = [
+    { path: "dist/claude-directory/server/walletwall-mcp.mjs", git: "untracked", scanned: false, why: "left behind by npm run build:claude-directory" },
+    { path: "dist/wallprint-public/wallprint/resolver.mjs", git: "untracked", scanned: false, why: "left behind by npm run build:wallprint-public" },
+    { path: "dist/claude-directory/server/committed.mjs", git: "force-added", scanned: true, why: "Git tracks it, so it is a repository file wherever it lives" },
+    { path: "dist/scratch.mjs", git: "untracked", scanned: true, why: "ignored, but not a declared build output" },
+    { path: "packages/mcp/src/digest.ts", git: "untracked", scanned: true, why: "new source not yet added to Git" },
+    { path: "plugin/server/digest.mjs", git: "untracked", scanned: true, why: "release payload not yet added to Git" },
+    { path: "packages/mcp/src/canonical.ts", git: "tracked", scanned: true, why: "tracked source" },
+  ];
+  // In a checkout whose rules do not ignore dist/: nothing there is disposable.
+  const NOT_IGNORING_DIST: readonly Row[] = [
+    { path: "dist/claude-directory/server/walletwall-mcp.mjs", git: "untracked", scanned: true, why: "Git would stage it, so it is not disposable" },
+  ];
+
+  const runs: ReturnType<typeof createOwnedRun>[] = [];
+  after(() => {
+    for (const r of runs) r.dispose();
+  });
+  // Git answers as it would in a clean CI checkout: no system or user configuration, no global ignore file and no GIT_*
+  // variable inherited from a hook. A contributor's own global ignore of dist/ must not change these answers.
+  let env: NodeJS.ProcessEnv = {};
+  const git = (cwd: string, ...args: string[]): string => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const checkout = (dir: string, gitignore: string, rows: readonly Row[], extra: Record<string, string> = {}): string => {
+    git(dir, "init", "-q");
+    writeFileSync(join(dir, ".gitignore"), gitignore);
+    const files = [...rows.map((row) => [row.path, COMPUTES] as const), ...Object.entries(extra)];
+    for (const [path, text] of files) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    }
+    for (const row of rows) if (row.git !== "untracked") git(dir, "add", ...(row.git === "force-added" ? ["--force"] : []), "--", row.path);
+    return dir;
+  };
+  let ignoringDist = "";
+  let notIgnoringDist = "";
+  before(() => {
+    const run = createOwnedRun();
+    runs.push(run);
+    const empty = run.path("empty");
+    writeFileSync(empty, "");
+    env = {
+      ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith("GIT_"))),
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: empty,
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: "core.excludesFile",
+      GIT_CONFIG_VALUE_0: empty,
+    };
+    ignoringDist = checkout(run.mkdir("ignoring-dist"), "dist/\n", IGNORING_DIST, {
+      "security/mcpb.sha256": `${"0".repeat(64)}  walletwall.mcpb\n`,
+      "security/stray.sha256": `${"1".repeat(64)}  stray.bin\n`,
+    });
+    git(ignoringDist, "add", "--", "security/mcpb.sha256");
+    notIgnoringDist = checkout(run.mkdir("not-ignoring-dist"), "", NOT_IGNORING_DIST);
+  });
+
+  for (const [rules, rows, dir] of [["dist/ ignored", IGNORING_DIST, () => ignoringDist], ["dist/ not ignored", NOT_IGNORING_DIST, () => notIgnoringDist]] as const) {
+    for (const row of rows) {
+      test(`${rules}: ${row.git} ${row.path} is ${row.scanned ? "scanned" : "skipped"} (${row.why})`, () => {
+        // The file computes SHA-256, so only the build-output rule can keep it out of the answer.
+        assert.match(readFileSync(join(dir(), row.path), "utf8"), SHA256_COMPUTATION);
+        assert.equal(sha256ComputationSites(dir(), env).includes(row.path), row.scanned);
+      });
+    }
+  }
+
+  test("dist/ ignored: the complete answer lists every tracked or stageable site and nothing else", () => {
+    assert.deepEqual(sha256ComputationSites(ignoringDist, env), [
+      "dist/claude-directory/server/committed.mjs",
+      "dist/scratch.mjs",
+      "packages/mcp/src/canonical.ts",
+      "packages/mcp/src/digest.ts",
+      "plugin/server/digest.mjs",
+    ]);
+  });
+
+  test("an untracked SHA-256 record in security/ still breaks the closed set", () => {
+    assert.deepEqual(sha256Records(ignoringDist), ["security/mcpb.sha256", "security/stray.sha256"]);
+  });
+
+  test("every declared build output is ignored by this repository's own rules, so the skip can never reach source", () => {
+    for (const output of DISPOSABLE_BUILD_OUTPUTS) {
+      // --no-index asks the ignore rules themselves; without it Git answers from the index (tracked means "not ignored").
+      assert.doesNotThrow(() => execFileSync("git", ["check-ignore", "--no-index", "-q", "--", `${output}probe.mjs`], { cwd: ROOT, stdio: "ignore" }), output);
+    }
   });
 });
