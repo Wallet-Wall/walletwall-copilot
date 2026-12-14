@@ -83,7 +83,7 @@ In the GitHub Copilot app: **Customize → Plugins → marketplace settings → 
 The same engine reaches other hosts through separate distributions:
 
 - **Claude Code and Cowork:** the Claude distribution, [Wallet-Wall/walletwall-claude](https://github.com/Wallet-Wall/walletwall-claude), generated from this repository by its sync pipeline.
-- **Claude Desktop chat:** the MCPB extension `walletwall.mcpb` (`docs/MCPB.md`). Version 0.2.1 is published; the next version, 0.2.2, is prepared in this tree, and the download link in `server.json` works only once that release is published.
+- **Claude Desktop chat:** the MCPB extension `walletwall.mcpb` (`docs/MCPB.md`). Version 0.2.2 is the current version: download it from the `v0.2.2` Release, where `server.json` and the MCP Registry point.
 - **ChatGPT and Codex:** [Wallet-Wall/walletwall-openai](https://github.com/Wallet-Wall/walletwall-openai) serves the same engine from a hosted endpoint. It installs nothing locally, and no release of this repository activates or changes an endpoint.
 
 Release state, versions and checksums for all four: `docs/RELEASE_V0.3.5.md`.
