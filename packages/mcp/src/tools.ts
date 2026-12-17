@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { evidenceDigest } from "./canonical.ts";
 import { WwError } from "./errors.ts";
+import { PRIVACY } from "./guidance.ts";
 import { checkInvariants, INVARIANT_TEXT } from "./invariants.ts";
 import { evaluateBundle } from "./evaluate.ts";
 import { normalizeObservation } from "./normalize.ts";
@@ -77,7 +78,9 @@ function defineTool<S extends z.ZodType>(def: {
   input: S;
   run: (args: z.output<S>) => unknown;
 }): ToolDefinition {
-  return def;
+  // Every description ends with the shared privacy rule (guidance.ts): a host that loads no skill and leaves the server
+  // instructions out of its prompt still shows the model the descriptions of the tools it offers.
+  return { ...def, description: `${def.description} ${PRIVACY}` };
 }
 
 export const TOOLS: readonly ToolDefinition[] = [

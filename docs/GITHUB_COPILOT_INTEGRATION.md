@@ -65,9 +65,12 @@ The server itself is proven to launch and answer over real stdio from the same b
 
 - Transport: stdio only. SDK: official `@modelcontextprotocol/sdk` 1.32.2 (pinned), low-level `Server` with static request handlers so that validation and error text are fully controlled.
 - Capabilities advertised: `tools`, `resources`. No prompts, sampling, logging, roots or elicitation.
-- Resources use the `walletwall://` scheme.
+- Resources use the `walletwall://` scheme. Every resource a skill names is also in that skill's `references/` folder, with the same bytes, because some hosts (Copilot's default harness and cloud agent among them) do not expose MCP resources but do load a skill's own files. `npm run gen:skill-references` writes the folders from the server's resource table; the tests refuse any drift.
 - Tool annotations: `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false` on every tool.
-- Responses return both `structuredContent` and a text rendering. No `outputSchema` is declared in 0.1 (deferred).
+- Every tool declares an `outputSchema` (closed at every level; `packages/mcp/src/output.ts`, recorded in `security/tool-manifest.json`). It is written in MCP's default dialect, JSON Schema 2020-12, without a `$schema` member, so clients whose validator checks schemas against its own meta-schema can compile it. Responses return `structuredContent` and the same JSON as text. A result outside its declared contract is never returned: the call fails closed as a tool error with code `OUTPUT_CONTRACT`.
+- An unknown resource URI is answered with the MCP resource-not-found error (`-32002`).
+- The rule never to attribute a wallet address to a person is in the server instructions under every profile and ends every tool description, so it reaches the model even when a host loads no skill: by default Copilot CLI includes only allowlisted servers' instructions in its system prompt, but it shows every tool description it offers. It comes from `packages/mcp/src/guidance.ts`, which also generates the Boundaries block that every skill carries (`npm run gen:skill-guidance`).
+- `createServer({ deployment: "remote" })` is for adapters that serve the engine over a network: only the deployment wording of the server instructions changes (no local claim; it says that evaluation is offline in the sense that it makes no outbound requests, which is what "Offline" means in every tool description). Tools, schemas, resources and results are the same under every profile; `local` is the default.
 
 ## Canvas
 

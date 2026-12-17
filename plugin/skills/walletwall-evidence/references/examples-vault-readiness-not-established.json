@@ -1,0 +1,199 @@
+{
+  "example": "vault-readiness-not-established",
+  "title": "Vault technical readiness: NOT_ESTABLISHED (synthetic, incomplete evidence)",
+  "demonstrates": "A well-formed assess_vault_readiness call whose identity is only chain-observed: no issuer attestation exists, the identity is PARTIAL and readiness fails closed to NOT_ESTABLISHED.",
+  "synthetic": true,
+  "notice": "Synthetic, illustrative evidence published by the WalletWall engine for consumers of the MCP contract. The holder address, block number, block hash, balance, timestamps, source ids, independence groups and the transport label are invented placeholders; no provider served these readings. The contract address, symbol, decimals and issuer authority are copied from the bundled registry record for the deployment so that the identity can be established. Nothing here is a claim about any real wallet, balance or chain state, and the expected states describe evidence sufficiency under the published policies, not truth.",
+  "contract": "walletwall://schemas/claims",
+  "claimType": "VAULT_TECHNICAL_READINESS",
+  "toolCall": {
+    "name": "assess_vault_readiness",
+    "arguments": {
+      "bundle": {
+        "wwepVersion": "0.1",
+        "sources": [
+          {
+            "id": "src-chain",
+            "kind": "CHAIN_STATE",
+            "transport": {
+              "retrievedVia": "ExampleRpcProvider"
+            },
+            "independenceGroup": "grp-chain"
+          }
+        ],
+        "observations": [
+          {
+            "id": "obs-identity-chain",
+            "sourceId": "src-chain",
+            "origin": "CHAIN_OBSERVED",
+            "observedAt": "2026-10-23T12:00:00Z",
+            "finality": "UNKNOWN_FINALITY",
+            "result": "VALUE",
+            "subject": {
+              "chainId": "1",
+              "address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+            },
+            "payload": {
+              "symbol": "USDC",
+              "decimals": "6",
+              "issuerAuthorityId": "issuer:circle"
+            }
+          },
+          {
+            "id": "obs-balance",
+            "sourceId": "src-chain",
+            "origin": "CHAIN_OBSERVED",
+            "observedAt": "2026-10-23T12:00:00Z",
+            "finality": "FINALIZED",
+            "result": "VALUE",
+            "subject": {
+              "chainId": "1",
+              "token": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+              "holder": "0x1234567890123456789012345678901234567890",
+              "blockNumber": "21000000",
+              "blockHash": "0xabababababababababababababababababababababababababababababababab"
+            },
+            "payload": {
+              "balanceAtomic": "1500000",
+              "decimals": "6"
+            }
+          }
+        ],
+        "assertions": [
+          {
+            "id": "a-identity",
+            "claimType": "ASSET_IDENTITY",
+            "origin": "CHAIN_OBSERVED",
+            "temporality": "CURRENT",
+            "subject": {
+              "chainId": "1",
+              "address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+            },
+            "value": {
+              "symbol": "USDC",
+              "decimals": "6",
+              "issuerAuthorityId": "issuer:circle"
+            },
+            "observationIds": [
+              "obs-identity-chain"
+            ],
+            "assertedAt": "2026-10-23T12:00:00Z"
+          },
+          {
+            "id": "a-balance",
+            "claimType": "TOKEN_BALANCE_AT_BLOCK",
+            "origin": "CHAIN_OBSERVED",
+            "temporality": "PINNED",
+            "subject": {
+              "chainId": "1",
+              "token": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+              "holder": "0x1234567890123456789012345678901234567890",
+              "blockNumber": "21000000",
+              "blockHash": "0xabababababababababababababababababababababababababababababababab"
+            },
+            "value": {
+              "balanceAtomic": "1500000",
+              "decimals": "6"
+            },
+            "observationIds": [
+              "obs-balance"
+            ],
+            "assertedAt": "2026-10-23T12:00:00Z"
+          }
+        ],
+        "derivations": []
+      },
+      "evaluatedAt": "2026-10-23T12:00:30Z",
+      "identityAssertionId": "a-identity",
+      "balanceAssertionId": "a-balance"
+    }
+  },
+  "expected": {
+    "classification": "NOT_ESTABLISHED",
+    "criteria": [
+      {
+        "id": "C1",
+        "outcome": "INDETERMINATE",
+        "reason": "IDENTITY_PARTIAL"
+      },
+      {
+        "id": "C2",
+        "outcome": "MET",
+        "reason": "BALANCE_ESTABLISHED"
+      },
+      {
+        "id": "C3",
+        "outcome": "MET",
+        "reason": "SUBJECT_CONSISTENT"
+      },
+      {
+        "id": "C4",
+        "outcome": "MET",
+        "reason": "DECIMALS_CONSISTENT"
+      },
+      {
+        "id": "C5",
+        "outcome": "MET",
+        "reason": "NO_CONFLICT"
+      },
+      {
+        "id": "C6",
+        "outcome": "MET",
+        "reason": "FRESH_OR_PINNED"
+      }
+    ],
+    "supportOfInputs": "PARTIAL",
+    "limitations": [
+      "INSUFFICIENT_INDEPENDENT_CORROBORATION",
+      "NO_AUTHORITATIVE_OBSERVATION",
+      "REGISTRY_VERIFIED_POINT_IN_TIME",
+      "SYMBOL_NOT_AUTHORITY",
+      "TRANSPORT_FIDELITY_NOT_VERIFIED",
+      "WALLETWALL_DERIVED_NOT_UPSTREAM_AUTHORITY"
+    ],
+    "suggestedDerivation": {
+      "id": "readiness-derivation",
+      "ruleId": "wwvr.vault-technical-readiness",
+      "rulesVersion": "0.1.0-draft",
+      "inputAssertionIds": [
+        "a-identity",
+        "a-balance"
+      ],
+      "outputAssertionId": "readiness-result"
+    },
+    "suggestedAssertion": {
+      "id": "readiness-result",
+      "claimType": "VAULT_TECHNICAL_READINESS",
+      "origin": "WALLETWALL_DERIVED",
+      "temporality": "PINNED",
+      "subject": {
+        "chainId": "1",
+        "token": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+        "holder": "0x1234567890123456789012345678901234567890",
+        "blockNumber": "21000000",
+        "blockHash": "0xabababababababababababababababababababababababababababababababab"
+      },
+      "value": {
+        "classification": "NOT_ESTABLISHED"
+      },
+      "observationIds": [],
+      "derivationId": "readiness-derivation",
+      "assertedAt": "2026-10-23T12:00:30Z",
+      "limitations": [
+        "INSUFFICIENT_INDEPENDENT_CORROBORATION",
+        "NO_AUTHORITATIVE_OBSERVATION",
+        "REGISTRY_VERIFIED_POINT_IN_TIME",
+        "SYMBOL_NOT_AUTHORITY",
+        "TRANSPORT_FIDELITY_NOT_VERIFIED",
+        "WALLETWALL_DERIVED_NOT_UPSTREAM_AUTHORITY"
+      ]
+    },
+    "missingMeasurement": "An AUTHORITY_ATTESTED observation of the identity from an ISSUER_PUBLICATION source whose authorityId equals the registry authorityId for the deployment."
+  },
+  "versions": {
+    "wwep": "0.1",
+    "registry": "0.2.0",
+    "policies": "0.1.0-draft",
+    "rules": "0.1.0-draft"
+  }
+}

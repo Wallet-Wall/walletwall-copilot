@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { canonicalize } from "../packages/mcp/src/canonical.ts";
+import { outputJsonSchema } from "../packages/mcp/src/output.ts";
 import { resourcesManifest } from "../packages/mcp/src/resources.ts";
 import { TOOLS, TOOL_ANNOTATIONS, inputJsonSchema } from "../packages/mcp/src/tools.ts";
 import { ENGINE_NAME, ENGINE_VERSION } from "../packages/mcp/src/version.ts";
@@ -21,6 +22,7 @@ const manifest = {
       title: t.title,
       description: t.description,
       inputSchema: inputJsonSchema(t),
+      outputSchema: outputJsonSchema(t.name),
       annotations: { title: t.title, ...TOOL_ANNOTATIONS },
     })),
   resources: resourcesManifest(),

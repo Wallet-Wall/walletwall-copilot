@@ -46,7 +46,7 @@ const MUTANTS: readonly Mutant[] = [
   M(7, "omit the purpose from the signed statement", "checkpoint.ts", PREIMAGE, preimageOf("(({ purpose: _p, ...rest }) => rest)(statement)")),
   M(8, "omit the checkpoint version from the signed statement", "checkpoint.ts", PREIMAGE, preimageOf("(({ checkpointVersion: _v, ...rest }) => rest)(statement)")),
   M(9, "the checkpoint's domain tag is an attestation tag (no separation from attestations)", "checkpoint-vocabulary.ts", '"walletwall.wallprint.trust-checkpoint/0.1/registry-ledger-checkpoint",', '"walletwall.wallprint.attestation/0.1/record-publication",'),
-  M(10, "the shared construction loses its 0x00 boundary (attestations and checkpoints alike)", "attestation.ts", "out.set(body, prefix.length + 1);", "out.set(body, prefix.length);"),
+  M(10, "the shared construction loses its 0x00 boundary (attestations and checkpoints alike)", "../preimage.ts", "out.set(body, prefix.length + 1);", "out.set(body, prefix.length);"),
   M(11, "an unknown field is dropped instead of refused", "checkpoint.ts", "export const CheckpointStatementSchema = z.strictObject({", "export const CheckpointStatementSchema = z.object({"),
   // who may sign
   M(12, "trust the checkpoint's self-declared key when the root does not list it", "checkpoint-verify.ts", "const found = parsed.root.keys.find((k) => k.keyId === statement.signer.keyId);", "const found = parsed.root.keys.find((k) => k.keyId === statement.signer.keyId) ?? { keyId: statement.signer.keyId, algorithm: statement.signer.algorithm, publicKey: statement.signer.publicKey, purposes: [statement.purpose] };"),

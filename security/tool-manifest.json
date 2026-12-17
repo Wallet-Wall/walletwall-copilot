@@ -10,7 +10,7 @@
     {
       "name": "assess_vault_readiness",
       "title": "Assess vault technical readiness",
-      "description": "Evaluate WalletWall's published VAULT_TECHNICAL_READINESS rules 0.1.0-draft over an asset-identity assertion and a balance-at-block assertion. Returns CRITERIA_MET, CRITERIA_NOT_MET or NOT_ESTABLISHED with a per-criterion breakdown. It does not establish investment merit, solvency, creditworthiness, legal status, regulatory compliance, absence of fraud or future performance. Offline and read-only. Input contract: walletwall://schemas/evidence, walletwall://schemas/claims (ASSET_IDENTITY and TOKEN_BALANCE_AT_BLOCK) and walletwall://policies/authority; worked inputs: walletwall://examples/vault-readiness-established (CRITERIA_MET) and walletwall://examples/vault-readiness-not-established (NOT_ESTABLISHED).",
+      "description": "Evaluate WalletWall's published VAULT_TECHNICAL_READINESS rules 0.1.0-draft over an asset-identity assertion and a balance-at-block assertion. Returns CRITERIA_MET, CRITERIA_NOT_MET or NOT_ESTABLISHED with a per-criterion breakdown. It does not establish investment merit, solvency, creditworthiness, legal status, regulatory compliance, absence of fraud or future performance. Offline and read-only. Input contract: walletwall://schemas/evidence, walletwall://schemas/claims (ASSET_IDENTITY and TOKEN_BALANCE_AT_BLOCK) and walletwall://policies/authority; worked inputs: walletwall://examples/vault-readiness-established (CRITERIA_MET) and walletwall://examples/vault-readiness-not-established (NOT_ESTABLISHED). Never attribute a wallet address to a person or try to identify who controls it.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -538,6 +538,432 @@
         ],
         "additionalProperties": false
       },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "claimType": {
+            "type": "string",
+            "const": "VAULT_TECHNICAL_READINESS"
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "CRITERIA_MET",
+              "CRITERIA_NOT_MET",
+              "NOT_ESTABLISHED"
+            ]
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "rulesVersion": {
+            "type": "string"
+          },
+          "criteria": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": "string",
+                  "enum": [
+                    "MET",
+                    "NOT_MET",
+                    "INDETERMINATE"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "description",
+                "outcome",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "assertionId": {
+                  "type": "string"
+                },
+                "claimType": {
+                  "type": "string",
+                  "enum": [
+                    "ASSET_IDENTITY",
+                    "TOKEN_BALANCE_AT_BLOCK",
+                    "TOKEN_USD_PRICE",
+                    "TOKEN_USD_VALUE",
+                    "VAULT_TECHNICAL_READINESS"
+                  ]
+                },
+                "supportState": {
+                  "type": "string",
+                  "enum": [
+                    "ESTABLISHED",
+                    "SUPPORTED",
+                    "PARTIAL",
+                    "CONFLICTING",
+                    "STALE",
+                    "SUPERSEDED",
+                    "UNKNOWN",
+                    "NOT_ESTABLISHED"
+                  ]
+                },
+                "digest": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "assertionId",
+                "claimType",
+                "supportState",
+                "digest"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "supportOfInputs": {
+            "type": "string",
+            "enum": [
+              "ESTABLISHED",
+              "SUPPORTED",
+              "PARTIAL",
+              "CONFLICTING",
+              "STALE",
+              "SUPERSEDED",
+              "UNKNOWN",
+              "NOT_ESTABLISHED"
+            ]
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "NO_SOURCE",
+                "NO_RESULT",
+                "DANGLING_REFERENCE",
+                "TRANSPORT_FIDELITY_NOT_VERIFIED",
+                "NOT_FINALIZED",
+                "FINALITY_UNKNOWN",
+                "STALE_EVIDENCE",
+                "FRESHNESS_UNKNOWN",
+                "OBSERVATION_FROM_FUTURE",
+                "NO_AUTHORITATIVE_OBSERVATION",
+                "NON_AUTHORITATIVE_ONLY",
+                "INSUFFICIENT_INDEPENDENT_CORROBORATION",
+                "DUPLICATE_EVIDENCE_COLLAPSED",
+                "ORIGIN_SOURCE_KIND_MISMATCH",
+                "AUTHORITY_ID_MISMATCH",
+                "SUBJECT_MISMATCH",
+                "INVALID_SUBJECT",
+                "VALUE_MISMATCH",
+                "OBSERVATION_DISAGREEMENT",
+                "NOT_IN_REGISTRY",
+                "CHAIN_NOT_IN_REGISTRY",
+                "REGISTRY_MISMATCH",
+                "REGISTRY_VERIFIED_POINT_IN_TIME",
+                "SYMBOL_NOT_AUTHORITY",
+                "POLICY_MISSING",
+                "DERIVATION_MISSING",
+                "DERIVATION_NOT_PERMITTED",
+                "MISSING_REQUIRED_DEPENDENCY",
+                "DEPENDENCY_CYCLE",
+                "DEPENDENCY_SUPERSEDED",
+                "PINNED_DEPENDENCY_FOR_CURRENT_CLAIM",
+                "RULES_UNKNOWN",
+                "WALLETWALL_DERIVED_NOT_UPSTREAM_AUTHORITY",
+                "CONFLICT_DECLARED",
+                "CONFLICT_DETECTED",
+                "SUPERSEDED",
+                "REGISTRY_VERSION_MISMATCH",
+                "RULES_VERSION_MISMATCH",
+                "PRICE_IS_PROVIDER_OBSERVATION",
+                "INVALID_VALUE"
+              ]
+            }
+          },
+          "doesNotEstablish": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "suggestedDerivation": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+              },
+              "ruleId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+              },
+              "rulesVersion": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9 _.:/+-]{0,128}$"
+              },
+              "inputAssertionIds": {
+                "maxItems": 32,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+                }
+              },
+              "outputAssertionId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+              }
+            },
+            "required": [
+              "id",
+              "ruleId",
+              "rulesVersion",
+              "inputAssertionIds",
+              "outputAssertionId"
+            ],
+            "additionalProperties": false
+          },
+          "suggestedAssertion": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+              },
+              "claimType": {
+                "type": "string",
+                "enum": [
+                  "ASSET_IDENTITY",
+                  "TOKEN_BALANCE_AT_BLOCK",
+                  "TOKEN_USD_PRICE",
+                  "TOKEN_USD_VALUE",
+                  "VAULT_TECHNICAL_READINESS"
+                ]
+              },
+              "origin": {
+                "type": "string",
+                "enum": [
+                  "CHAIN_OBSERVED",
+                  "AUTHORITY_ATTESTED",
+                  "PROVIDER_OBSERVED",
+                  "USER_SUPPLIED",
+                  "WALLETWALL_DERIVED"
+                ]
+              },
+              "temporality": {
+                "type": "string",
+                "enum": [
+                  "CURRENT",
+                  "PINNED"
+                ]
+              },
+              "subject": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+                },
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9 _.:/+-]{0,128}$"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+                    },
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9 _.:/+-]{0,128}$"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "observationIds": {
+                "maxItems": 32,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+                }
+              },
+              "derivationId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+              },
+              "assertedAt": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+              },
+              "limitations": {
+                "maxItems": 40,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "NO_SOURCE",
+                    "NO_RESULT",
+                    "DANGLING_REFERENCE",
+                    "TRANSPORT_FIDELITY_NOT_VERIFIED",
+                    "NOT_FINALIZED",
+                    "FINALITY_UNKNOWN",
+                    "STALE_EVIDENCE",
+                    "FRESHNESS_UNKNOWN",
+                    "OBSERVATION_FROM_FUTURE",
+                    "NO_AUTHORITATIVE_OBSERVATION",
+                    "NON_AUTHORITATIVE_ONLY",
+                    "INSUFFICIENT_INDEPENDENT_CORROBORATION",
+                    "DUPLICATE_EVIDENCE_COLLAPSED",
+                    "ORIGIN_SOURCE_KIND_MISMATCH",
+                    "AUTHORITY_ID_MISMATCH",
+                    "SUBJECT_MISMATCH",
+                    "INVALID_SUBJECT",
+                    "VALUE_MISMATCH",
+                    "OBSERVATION_DISAGREEMENT",
+                    "NOT_IN_REGISTRY",
+                    "CHAIN_NOT_IN_REGISTRY",
+                    "REGISTRY_MISMATCH",
+                    "REGISTRY_VERIFIED_POINT_IN_TIME",
+                    "SYMBOL_NOT_AUTHORITY",
+                    "POLICY_MISSING",
+                    "DERIVATION_MISSING",
+                    "DERIVATION_NOT_PERMITTED",
+                    "MISSING_REQUIRED_DEPENDENCY",
+                    "DEPENDENCY_CYCLE",
+                    "DEPENDENCY_SUPERSEDED",
+                    "PINNED_DEPENDENCY_FOR_CURRENT_CLAIM",
+                    "RULES_UNKNOWN",
+                    "WALLETWALL_DERIVED_NOT_UPSTREAM_AUTHORITY",
+                    "CONFLICT_DECLARED",
+                    "CONFLICT_DETECTED",
+                    "SUPERSEDED",
+                    "REGISTRY_VERSION_MISMATCH",
+                    "RULES_VERSION_MISMATCH",
+                    "PRICE_IS_PROVIDER_OBSERVATION",
+                    "INVALID_VALUE"
+                  ]
+                }
+              },
+              "declared": {
+                "type": "object",
+                "properties": {
+                  "supportState": {
+                    "type": "string",
+                    "enum": [
+                      "ESTABLISHED",
+                      "SUPPORTED",
+                      "PARTIAL",
+                      "CONFLICTING",
+                      "STALE",
+                      "SUPERSEDED",
+                      "UNKNOWN",
+                      "NOT_ESTABLISHED"
+                    ]
+                  },
+                  "freshnessState": {
+                    "type": "string",
+                    "enum": [
+                      "CURRENT",
+                      "STALE",
+                      "PINNED",
+                      "UNKNOWN_FRESHNESS"
+                    ]
+                  },
+                  "finalityState": {
+                    "type": "string",
+                    "enum": [
+                      "FINALIZED",
+                      "UNFINALIZED",
+                      "UNKNOWN_FINALITY"
+                    ]
+                  },
+                  "independentCorroboration": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,3}$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "claimType",
+              "origin",
+              "temporality",
+              "subject",
+              "value",
+              "observationIds",
+              "assertedAt",
+              "limitations"
+            ],
+            "additionalProperties": false
+          },
+          "resultDigest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "claimType",
+          "classification",
+          "ruleId",
+          "rulesVersion",
+          "criteria",
+          "inputs",
+          "supportOfInputs",
+          "limitations",
+          "doesNotEstablish",
+          "suggestedDerivation",
+          "suggestedAssertion",
+          "resultDigest"
+        ],
+        "additionalProperties": false
+      },
       "annotations": {
         "title": "Assess vault technical readiness",
         "readOnlyHint": true,
@@ -549,7 +975,7 @@
     {
       "name": "check_invariants",
       "title": "Check evidence invariants",
-      "description": "Check a WWEP 0.1 evidence bundle against the thirteen mandatory evidence invariants plus the rule that declared states must not exceed computed states. Returns violations by invariant ID and assertion ID. Offline and read-only. Input contract: walletwall://schemas/evidence, walletwall://schemas/claims and walletwall://policies/authority.",
+      "description": "Check a WWEP 0.1 evidence bundle against the thirteen mandatory evidence invariants plus the rule that declared states must not exceed computed states. Returns violations by invariant ID and assertion ID. Offline and read-only. Input contract: walletwall://schemas/evidence, walletwall://schemas/claims and walletwall://policies/authority. Never attribute a wallet address to a person or try to identify who controls it.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1064,6 +1490,65 @@
         "required": [
           "bundle",
           "evaluatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "pass": {
+            "type": "boolean"
+          },
+          "violationCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "bundleDigest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "invariant": {
+                  "type": "string",
+                  "pattern": "^INV-(?:0[0-9]|1[0-3])$"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "assertionId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "rule": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "invariant",
+                "code",
+                "assertionId",
+                "rule"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "pass",
+          "violationCount",
+          "bundleDigest",
+          "violations"
         ],
         "additionalProperties": false
       },
@@ -1078,7 +1563,7 @@
     {
       "name": "inspect_evidence",
       "title": "Inspect evidence bundle",
-      "description": "Evaluate every assertion in a WWEP 0.1 evidence bundle against the bundled authority policies at the supplied evaluation time. Returns support, freshness and finality states, claim-specific authority, limitations, conflicts, supersession and digests. States describe how well the presented evidence satisfies policy; they do not verify that upstream evidence is true. Offline and read-only. Input contract: walletwall://schemas/evidence (bundle), walletwall://schemas/claims (per-claim subject, value and observation shapes), walletwall://policies/authority and walletwall://spec/wwep; worked inputs: walletwall://examples/identity-established. Shape failures carry structured diagnostics beside the limitation code.",
+      "description": "Evaluate every assertion in a WWEP 0.1 evidence bundle against the bundled authority policies at the supplied evaluation time. Returns support, freshness and finality states, claim-specific authority, limitations, conflicts, supersession and digests. States describe how well the presented evidence satisfies policy; they do not verify that upstream evidence is true. Offline and read-only. Input contract: walletwall://schemas/evidence (bundle), walletwall://schemas/claims (per-claim subject, value and observation shapes), walletwall://policies/authority and walletwall://spec/wwep; worked inputs: walletwall://examples/identity-established. Shape failures carry structured diagnostics beside the limitation code. Never attribute a wallet address to a person or try to identify who controls it.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1596,6 +2081,398 @@
         ],
         "additionalProperties": false
       },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "wwepVersion": {
+            "type": "string"
+          },
+          "evaluatedAt": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+          },
+          "bundleDigest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "versions": {
+            "type": "object",
+            "properties": {
+              "wwep": {
+                "type": "string"
+              },
+              "registry": {
+                "type": "string"
+              },
+              "policies": {
+                "type": "string"
+              },
+              "rules": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "wwep",
+              "registry",
+              "policies",
+              "rules"
+            ],
+            "additionalProperties": false
+          },
+          "assertions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "assertionId": {
+                  "type": "string"
+                },
+                "claimType": {
+                  "type": "string",
+                  "enum": [
+                    "ASSET_IDENTITY",
+                    "TOKEN_BALANCE_AT_BLOCK",
+                    "TOKEN_USD_PRICE",
+                    "TOKEN_USD_VALUE",
+                    "VAULT_TECHNICAL_READINESS"
+                  ]
+                },
+                "origin": {
+                  "type": "string",
+                  "enum": [
+                    "CHAIN_OBSERVED",
+                    "AUTHORITY_ATTESTED",
+                    "PROVIDER_OBSERVED",
+                    "USER_SUPPLIED",
+                    "WALLETWALL_DERIVED"
+                  ]
+                },
+                "temporality": {
+                  "type": "string",
+                  "enum": [
+                    "CURRENT",
+                    "PINNED"
+                  ]
+                },
+                "supportState": {
+                  "type": "string",
+                  "enum": [
+                    "ESTABLISHED",
+                    "SUPPORTED",
+                    "PARTIAL",
+                    "CONFLICTING",
+                    "STALE",
+                    "SUPERSEDED",
+                    "UNKNOWN",
+                    "NOT_ESTABLISHED"
+                  ]
+                },
+                "freshnessState": {
+                  "type": "string",
+                  "enum": [
+                    "CURRENT",
+                    "STALE",
+                    "PINNED",
+                    "UNKNOWN_FRESHNESS"
+                  ]
+                },
+                "finalityState": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "FINALIZED",
+                        "UNFINALIZED",
+                        "UNKNOWN_FINALITY"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "authority": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "authorityId": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "ASSET_IDENTITY",
+                            "TOKEN_BALANCE_AT_BLOCK",
+                            "TOKEN_USD_PRICE",
+                            "TOKEN_USD_VALUE",
+                            "VAULT_TECHNICAL_READINESS"
+                          ]
+                        },
+                        "satisfied": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "authorityId",
+                        "kind",
+                        "scope",
+                        "satisfied"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "limitations": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "NO_SOURCE",
+                      "NO_RESULT",
+                      "DANGLING_REFERENCE",
+                      "TRANSPORT_FIDELITY_NOT_VERIFIED",
+                      "NOT_FINALIZED",
+                      "FINALITY_UNKNOWN",
+                      "STALE_EVIDENCE",
+                      "FRESHNESS_UNKNOWN",
+                      "OBSERVATION_FROM_FUTURE",
+                      "NO_AUTHORITATIVE_OBSERVATION",
+                      "NON_AUTHORITATIVE_ONLY",
+                      "INSUFFICIENT_INDEPENDENT_CORROBORATION",
+                      "DUPLICATE_EVIDENCE_COLLAPSED",
+                      "ORIGIN_SOURCE_KIND_MISMATCH",
+                      "AUTHORITY_ID_MISMATCH",
+                      "SUBJECT_MISMATCH",
+                      "INVALID_SUBJECT",
+                      "VALUE_MISMATCH",
+                      "OBSERVATION_DISAGREEMENT",
+                      "NOT_IN_REGISTRY",
+                      "CHAIN_NOT_IN_REGISTRY",
+                      "REGISTRY_MISMATCH",
+                      "REGISTRY_VERIFIED_POINT_IN_TIME",
+                      "SYMBOL_NOT_AUTHORITY",
+                      "POLICY_MISSING",
+                      "DERIVATION_MISSING",
+                      "DERIVATION_NOT_PERMITTED",
+                      "MISSING_REQUIRED_DEPENDENCY",
+                      "DEPENDENCY_CYCLE",
+                      "DEPENDENCY_SUPERSEDED",
+                      "PINNED_DEPENDENCY_FOR_CURRENT_CLAIM",
+                      "RULES_UNKNOWN",
+                      "WALLETWALL_DERIVED_NOT_UPSTREAM_AUTHORITY",
+                      "CONFLICT_DECLARED",
+                      "CONFLICT_DETECTED",
+                      "SUPERSEDED",
+                      "REGISTRY_VERSION_MISMATCH",
+                      "RULES_VERSION_MISMATCH",
+                      "PRICE_IS_PROVIDER_OBSERVATION",
+                      "INVALID_VALUE"
+                    ]
+                  }
+                },
+                "diagnostics": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "limitation": {
+                        "type": "string",
+                        "enum": [
+                          "INVALID_SUBJECT",
+                          "SUBJECT_MISMATCH",
+                          "INVALID_VALUE",
+                          "VALUE_MISMATCH"
+                        ]
+                      },
+                      "record": {
+                        "type": "string",
+                        "enum": [
+                          "ASSERTION_SUBJECT",
+                          "ASSERTION_VALUE",
+                          "OBSERVATION_SUBJECT",
+                          "OBSERVATION_PAYLOAD"
+                        ]
+                      },
+                      "observationId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "requiredKeys": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "missingKeys": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "unexpectedKeys": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "mismatchedKeys": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "invalidKeys": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "WRONG_TYPE",
+                                "INVALID_FORMAT"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "limitation",
+                      "record",
+                      "observationId",
+                      "requiredKeys",
+                      "missingKeys",
+                      "unexpectedKeys",
+                      "mismatchedKeys",
+                      "invalidKeys"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "independentCorroboration": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "conflictsWith": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "supersededBy": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "dependencies": {
+                  "type": "object",
+                  "properties": {
+                    "observationIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "assertionIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "observationIds",
+                    "assertionIds"
+                  ],
+                  "additionalProperties": false
+                },
+                "policyId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "digest": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "assertionId",
+                "claimType",
+                "origin",
+                "temporality",
+                "supportState",
+                "freshnessState",
+                "finalityState",
+                "authority",
+                "limitations",
+                "diagnostics",
+                "independentCorroboration",
+                "conflictsWith",
+                "supersededBy",
+                "dependencies",
+                "policyId",
+                "digest"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "invariantViolationCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "wwepVersion",
+          "evaluatedAt",
+          "bundleDigest",
+          "versions",
+          "assertions",
+          "invariantViolationCount"
+        ],
+        "additionalProperties": false
+      },
       "annotations": {
         "title": "Inspect evidence bundle",
         "readOnlyHint": true,
@@ -1607,7 +2484,7 @@
     {
       "name": "normalize_observation",
       "title": "Normalize balance observation",
-      "description": "Normalize a balance-at-block observation draft into a canonical WWEP observation. Validates atomic-unit decimal strings with BigInt, lowercases addresses and hashes, returns the RFC 8785 canonical JSON, SHA-256 evidence digest, content digest and exact decimal rendering. Offline and read-only; it does not fetch chain data. The returned observation has the TOKEN_BALANCE_AT_BLOCK shape published at walletwall://schemas/claims and can be placed directly in a bundle's observations.",
+      "description": "Normalize a balance-at-block observation draft into a canonical WWEP observation. Validates atomic-unit decimal strings with BigInt, lowercases addresses and hashes, returns the RFC 8785 canonical JSON, SHA-256 evidence digest, content digest and exact decimal rendering. Offline and read-only; it does not fetch chain data. The returned observation has the TOKEN_BALANCE_AT_BLOCK shape published at walletwall://schemas/claims and can be placed directly in a bundle's observations. Never attribute a wallet address to a person or try to identify who controls it.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1694,6 +2571,136 @@
         ],
         "additionalProperties": false
       },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "observation": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+              },
+              "sourceId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+              },
+              "origin": {
+                "type": "string",
+                "enum": [
+                  "CHAIN_OBSERVED",
+                  "AUTHORITY_ATTESTED",
+                  "PROVIDER_OBSERVED",
+                  "USER_SUPPLIED",
+                  "WALLETWALL_DERIVED"
+                ]
+              },
+              "observedAt": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+              },
+              "finality": {
+                "type": "string",
+                "enum": [
+                  "FINALIZED",
+                  "UNFINALIZED",
+                  "UNKNOWN_FINALITY"
+                ]
+              },
+              "result": {
+                "type": "string",
+                "enum": [
+                  "VALUE",
+                  "NO_RESULT",
+                  "ERROR"
+                ]
+              },
+              "subject": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+                },
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9 _.:/+-]{0,128}$"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "payload": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+                },
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9 _.:/+-]{0,128}$"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "sourceId",
+              "origin",
+              "observedAt",
+              "finality",
+              "result",
+              "subject",
+              "payload"
+            ],
+            "additionalProperties": false
+          },
+          "canonicalJson": {
+            "type": "string"
+          },
+          "evidenceDigest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "contentDigest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "balanceDecimal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "observation",
+          "canonicalJson",
+          "evidenceDigest",
+          "contentDigest",
+          "balanceDecimal"
+        ],
+        "additionalProperties": false
+      },
       "annotations": {
         "title": "Normalize balance observation",
         "readOnlyHint": true,
@@ -1705,7 +2712,7 @@
     {
       "name": "resolve_asset",
       "title": "Resolve stablecoin deployment",
-      "description": "Look up a stablecoin deployment in the bundled WalletWall registry by chain ID and contract address, or list candidate deployments for a symbol. Offline and read-only. A registry match is a WalletWall-derived lookup without issuer attestation, so it is reported as PARTIAL. Symbols are never treated as identity. The registry itself is served as walletwall://registry/stablecoins and walletwall://registry/chains.",
+      "description": "Look up a stablecoin deployment in the bundled WalletWall registry by chain ID and contract address, or list candidate deployments for a symbol. Offline and read-only. A registry match is a WalletWall-derived lookup without issuer attestation, so it is reported as PARTIAL. Symbols are never treated as identity. The registry itself is served as walletwall://registry/stablecoins and walletwall://registry/chains. Never attribute a wallet address to a person or try to identify who controls it.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1725,6 +2732,453 @@
         },
         "additionalProperties": false
       },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "REGISTRY_MATCH",
+              "NOT_IN_REGISTRY",
+              "SYMBOL_CANDIDATES",
+              "NO_SYMBOL_MATCH",
+              "CHAIN_NOT_IN_REGISTRY"
+            ]
+          },
+          "supportState": {
+            "type": "string",
+            "enum": [
+              "ESTABLISHED",
+              "SUPPORTED",
+              "PARTIAL",
+              "CONFLICTING",
+              "STALE",
+              "SUPERSEDED",
+              "UNKNOWN",
+              "NOT_ESTABLISHED"
+            ]
+          },
+          "origin": {
+            "type": "string",
+            "const": "WALLETWALL_DERIVED"
+          },
+          "registry": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "version",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          "asset": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "symbol": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "chainId": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,17}$"
+                  },
+                  "address": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-fA-F]{40}$"
+                  },
+                  "decimals": {
+                    "type": "string"
+                  },
+                  "issuerName": {
+                    "type": "string"
+                  },
+                  "authorityId": {
+                    "type": "string"
+                  },
+                  "verification": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "AUTHORITY_ATTESTED",
+                          "NOT_ESTABLISHED",
+                          "FIXTURE_ONLY"
+                        ]
+                      },
+                      "verifiedAt": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                      },
+                      "identity": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "class": {
+                                "type": "string",
+                                "const": "AUTHORITY_ATTESTED"
+                              },
+                              "authorityId": {
+                                "type": "string"
+                              },
+                              "publisher": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "locator": {
+                                "type": "string"
+                              },
+                              "publishedAddress": {
+                                "type": "string",
+                                "pattern": "^0x[0-9a-fA-F]{40}$"
+                              },
+                              "retrievedAt": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              }
+                            },
+                            "required": [
+                              "class",
+                              "authorityId",
+                              "publisher",
+                              "url",
+                              "locator",
+                              "publishedAddress",
+                              "retrievedAt"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "decimals": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "class": {
+                                "type": "string",
+                                "const": "CHAIN_OBSERVED"
+                              },
+                              "chainId": {
+                                "type": "string",
+                                "pattern": "^[1-9][0-9]{0,17}$"
+                              },
+                              "blockNumber": {
+                                "type": "string"
+                              },
+                              "blockHash": {
+                                "type": "string",
+                                "pattern": "^0x[0-9a-fA-F]{64}$"
+                              },
+                              "blockTimestamp": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+                              },
+                              "finality": {
+                                "type": "string",
+                                "const": "FINALIZED"
+                              },
+                              "method": {
+                                "type": "string",
+                                "const": "eth_call decimals()"
+                              },
+                              "observedValue": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "class",
+                              "chainId",
+                              "blockNumber",
+                              "blockHash",
+                              "blockTimestamp",
+                              "finality",
+                              "method",
+                              "observedValue"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "verifiedAt",
+                      "identity",
+                      "decimals"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "symbol",
+                  "name",
+                  "chainId",
+                  "address",
+                  "decimals",
+                  "issuerName",
+                  "authorityId",
+                  "verification"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "chainId": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{0,17}$"
+                },
+                "address": {
+                  "type": "string",
+                  "pattern": "^0x[0-9a-fA-F]{40}$"
+                },
+                "decimals": {
+                  "type": "string"
+                },
+                "issuerName": {
+                  "type": "string"
+                },
+                "authorityId": {
+                  "type": "string"
+                },
+                "verification": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "AUTHORITY_ATTESTED",
+                        "NOT_ESTABLISHED",
+                        "FIXTURE_ONLY"
+                      ]
+                    },
+                    "verifiedAt": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    },
+                    "identity": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "class": {
+                              "type": "string",
+                              "const": "AUTHORITY_ATTESTED"
+                            },
+                            "authorityId": {
+                              "type": "string"
+                            },
+                            "publisher": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string"
+                            },
+                            "locator": {
+                              "type": "string"
+                            },
+                            "publishedAddress": {
+                              "type": "string",
+                              "pattern": "^0x[0-9a-fA-F]{40}$"
+                            },
+                            "retrievedAt": {
+                              "type": "string",
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                            }
+                          },
+                          "required": [
+                            "class",
+                            "authorityId",
+                            "publisher",
+                            "url",
+                            "locator",
+                            "publishedAddress",
+                            "retrievedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decimals": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "class": {
+                              "type": "string",
+                              "const": "CHAIN_OBSERVED"
+                            },
+                            "chainId": {
+                              "type": "string",
+                              "pattern": "^[1-9][0-9]{0,17}$"
+                            },
+                            "blockNumber": {
+                              "type": "string"
+                            },
+                            "blockHash": {
+                              "type": "string",
+                              "pattern": "^0x[0-9a-fA-F]{64}$"
+                            },
+                            "blockTimestamp": {
+                              "type": "string",
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+                            },
+                            "finality": {
+                              "type": "string",
+                              "const": "FINALIZED"
+                            },
+                            "method": {
+                              "type": "string",
+                              "const": "eth_call decimals()"
+                            },
+                            "observedValue": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "class",
+                            "chainId",
+                            "blockNumber",
+                            "blockHash",
+                            "blockTimestamp",
+                            "finality",
+                            "method",
+                            "observedValue"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "verifiedAt",
+                    "identity",
+                    "decimals"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "symbol",
+                "name",
+                "chainId",
+                "address",
+                "decimals",
+                "issuerName",
+                "authorityId",
+                "verification"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "NO_SOURCE",
+                "NO_RESULT",
+                "DANGLING_REFERENCE",
+                "TRANSPORT_FIDELITY_NOT_VERIFIED",
+                "NOT_FINALIZED",
+                "FINALITY_UNKNOWN",
+                "STALE_EVIDENCE",
+                "FRESHNESS_UNKNOWN",
+                "OBSERVATION_FROM_FUTURE",
+                "NO_AUTHORITATIVE_OBSERVATION",
+                "NON_AUTHORITATIVE_ONLY",
+                "INSUFFICIENT_INDEPENDENT_CORROBORATION",
+                "DUPLICATE_EVIDENCE_COLLAPSED",
+                "ORIGIN_SOURCE_KIND_MISMATCH",
+                "AUTHORITY_ID_MISMATCH",
+                "SUBJECT_MISMATCH",
+                "INVALID_SUBJECT",
+                "VALUE_MISMATCH",
+                "OBSERVATION_DISAGREEMENT",
+                "NOT_IN_REGISTRY",
+                "CHAIN_NOT_IN_REGISTRY",
+                "REGISTRY_MISMATCH",
+                "REGISTRY_VERIFIED_POINT_IN_TIME",
+                "SYMBOL_NOT_AUTHORITY",
+                "POLICY_MISSING",
+                "DERIVATION_MISSING",
+                "DERIVATION_NOT_PERMITTED",
+                "MISSING_REQUIRED_DEPENDENCY",
+                "DEPENDENCY_CYCLE",
+                "DEPENDENCY_SUPERSEDED",
+                "PINNED_DEPENDENCY_FOR_CURRENT_CLAIM",
+                "RULES_UNKNOWN",
+                "WALLETWALL_DERIVED_NOT_UPSTREAM_AUTHORITY",
+                "CONFLICT_DECLARED",
+                "CONFLICT_DETECTED",
+                "SUPERSEDED",
+                "REGISTRY_VERSION_MISMATCH",
+                "RULES_VERSION_MISMATCH",
+                "PRICE_IS_PROVIDER_OBSERVATION",
+                "INVALID_VALUE"
+              ]
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "resolution",
+          "supportState",
+          "origin",
+          "registry",
+          "asset",
+          "candidates",
+          "limitations",
+          "notes"
+        ],
+        "additionalProperties": false
+      },
       "annotations": {
         "title": "Resolve stablecoin deployment",
         "readOnlyHint": true,
@@ -1736,7 +3190,7 @@
     {
       "name": "trace_provenance",
       "title": "Trace assertion provenance",
-      "description": "Return a W3C PROV-JSON-shaped provenance graph for one assertion and all of its ancestors in a WWEP 0.1 bundle. Transport such as retrievedVia is recorded as an attribute and never as authority. Offline and read-only. Input contract: walletwall://schemas/evidence, walletwall://schemas/claims and walletwall://policies/authority.",
+      "description": "Return a W3C PROV-JSON-shaped provenance graph for one assertion and all of its ancestors in a WWEP 0.1 bundle. Transport such as retrievedVia is recorded as an attribute and never as authority. Offline and read-only. Input contract: walletwall://schemas/evidence, walletwall://schemas/claims and walletwall://policies/authority. Never attribute a wallet address to a person or try to identify who controls it.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2251,6 +3705,292 @@
         "required": [
           "bundle",
           "assertionId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string"
+          },
+          "lineage": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "assertion",
+                    "observation"
+                  ]
+                },
+                "depth": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "depth"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "prov": {
+            "type": "object",
+            "properties": {
+              "prefix": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "entity": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "activity": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "agent": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "wasDerivedFrom": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "prov:generatedEntity": {
+                      "type": "string"
+                    },
+                    "prov:usedEntity": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "prov:generatedEntity",
+                    "prov:usedEntity"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "wasRevisionOf": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "prov:generatedEntity": {
+                      "type": "string"
+                    },
+                    "prov:usedEntity": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "prov:generatedEntity",
+                    "prov:usedEntity"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "wasAttributedTo": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "prov:entity": {
+                      "type": "string"
+                    },
+                    "prov:agent": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "prov:entity",
+                    "prov:agent"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "wasGeneratedBy": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "prov:entity": {
+                      "type": "string"
+                    },
+                    "prov:activity": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "prov:entity",
+                    "prov:activity"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "used": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "prov:activity": {
+                      "type": "string"
+                    },
+                    "prov:entity": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "prov:activity",
+                    "prov:entity"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "prefix",
+              "entity",
+              "activity",
+              "agent",
+              "wasDerivedFrom",
+              "wasRevisionOf",
+              "wasAttributedTo",
+              "wasGeneratedBy",
+              "used"
+            ],
+            "additionalProperties": false
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "TARGET_NOT_FOUND",
+                    "DANGLING_REFERENCE",
+                    "DEPENDENCY_CYCLE"
+                  ]
+                },
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "code",
+                "id"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "target",
+          "lineage",
+          "prov",
+          "issues"
         ],
         "additionalProperties": false
       },

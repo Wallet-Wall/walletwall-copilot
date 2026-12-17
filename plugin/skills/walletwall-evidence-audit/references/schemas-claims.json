@@ -1,0 +1,607 @@
+{
+  "wwepVersion": "0.1",
+  "policiesVersion": "0.1.0-draft",
+  "note": "Per-claim-type contract generated from the bundled authority policies and the evaluator's shape rules. assertion.subject and observation.subject share one subject shape; assertion.value and observation.payload share one value shape. The closed bundle schema is walletwall://schemas/evidence; worked synthetic inputs are served under walletwall://examples/.",
+  "recordRules": {
+    "keyPattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+    "scalarValues": "string, boolean or null. Every evidence-critical value is a string; JSON numbers are rejected by the bundle schema.",
+    "textPattern": "^[A-Za-z0-9 _.:/+-]{0,128}$",
+    "maxEntries": 16
+  },
+  "bundleRules": {
+    "assertionIds": "An assertion id must be unique among the assertions of a bundle. A reused id names no record, whichever comes first: every assertion in the bundle is NOT_ESTABLISHED, readiness is NOT_ESTABLISHED and check_invariants reports INV-12 DUPLICATE_ASSERTION_ID.",
+    "recordIds": "A source, observation or derivation id must be unique among the records of its kind. A reused id names no record, whichever comes first and even when the records are identical: a reference to it resolves to nothing, every assertion in the bundle is NOT_ESTABLISHED, readiness is NOT_ESTABLISHED and check_invariants reports INV-00 DUPLICATE_SOURCE_ID, DUPLICATE_OBSERVATION_ID or DUPLICATE_DERIVATION_ID.",
+    "observationTime": "A reading with a value dated after evaluatedAt is OBSERVATION_FROM_FUTURE with unknown freshness and at most PARTIAL support, whether the claim is CURRENT or PINNED.",
+    "recordOrder": "The order of the records in any list of a bundle the schema accepts changes no answer of inspect_evidence, check_invariants, assess_vault_readiness or trace_provenance. Only bundleDigest follows it.",
+    "provenanceIssues": "trace_provenance reports each record that resolves to nothing among those the assertions it walks cite, an observation they rest on, the source of an observation, the derivation they name and the assertions it takes as inputs, once, as DANGLING_REFERENCE naming its id, then each dependency cycle in the graph it walks once, as DEPENDENCY_CYCLE naming its smallest id, each in order of code unit. Two such records of different kinds that share an id are two identical entries. How many it reports follows the records it reaches, never where the walk enters them, how they are listed or how their ids are spelled. Every member of a cycle stays in lineage and in the PROV relations. WallPrint refuses a record whose trace reports more than 640, and does not truncate it.",
+    "derivedValues": "check_invariants recomputes a derived USD value under every balance and every price among its inputs, and a derived readiness classification under every identity and every balance, and reports INV-00 RECOMPUTATION_MISMATCH if any reading gives another value. The order of inputAssertionIds changes no verdict; trace_provenance still lists what it walks in that order.",
+    "dependencyCycles": "A derived assertion that depends on itself, directly or through others, has no basis: each assertion on the cycle reports DEPENDENCY_CYCLE, is NOT_ESTABLISHED unless a well-formed supersession or a conflict overrides that, and retains every limitation any of them reports.",
+    "supersessions": "An assertion that a well-formed record supersedes, once or more than once, is SUPERSEDED. supersededBy names the smallest of the other assertions its records name that resolve, otherwise the assertion itself if a record names it, otherwise the smallest id named, whichever record comes first. check_invariants reports INV-12 SUPERSEDED_MULTIPLE_TIMES for more than one record that names another assertion, SUPERSESSION_REFERENCE_INVALID for a record that names nothing or its own assertion, SUPERSESSION_CLAIM_IDENTITY_MISMATCH for one whose assertions are not about the same claim, SUPERSESSION_NOT_FORWARD_IN_TIME for one whose superseding assertion is not later, and SUPERSESSION_CYCLE for a chain that comes back on itself by any of them. Only a record that names two different assertions that resolve, of one claim identity, the superseding one asserted later, takes an assertion out of conflict detection. An assertion that only other records supersede still carries SUPERSEDED and its supersededBy and stays among those compared, and reads the weaker of what it computes, a conflict included, and SUPERSEDED, so a record that cannot be valid never raises what it names and cannot hide a conflict from it or from what is derived from it. A record that can be valid is the author's claim that the later assertion replaces the earlier, taken as made: it ends the standing of the earlier assertion, and nothing asks whether the later assertion has evidence of its own. It does not end a disagreement the earlier assertion was part of. A superseded assertion that one of its own observations supports, and that reads another value than the live assertions of its group, which agree with one another and of which one has evidence of its own and is not a successor of it, stays compared with them: all of them read CONFLICTING, with evidence or without, and it keeps reading SUPERSEDED and lists them in conflictsWith, as a declared conflict leaves it. A successor is an assertion a record that can be valid names as replacing it, directly or through a chain of records. The group is linked whole, a successor in it included, and the disagreement ends when the live assertion that is not a successor is named as one (a record that can be valid needs it asserted later) or is superseded too."
+  },
+  "diagnostics": {
+    "limitations": [
+      "INVALID_SUBJECT",
+      "SUBJECT_MISMATCH",
+      "INVALID_VALUE",
+      "VALUE_MISMATCH"
+    ],
+    "note": "When inspect_evidence attaches one of these limitations, the assertion's diagnostics entries name the record checked (ASSERTION_SUBJECT, ASSERTION_VALUE, OBSERVATION_SUBJECT or OBSERVATION_PAYLOAD), the observationId where applicable, requiredKeys, missingKeys, invalidKeys (WRONG_TYPE or INVALID_FORMAT), unexpectedKeys and mismatchedKeys. Record values are never echoed; only observation ids already present in the evaluation appear; key names outside the contract vocabulary are reported as *; one entry per distinct observation."
+  },
+  "claims": {
+    "ASSET_IDENTITY": {
+      "policyId": "wwap/asset-identity/0.1",
+      "derived": false,
+      "subject": {
+        "type": "object",
+        "appliesTo": "assertion.subject and observation.subject",
+        "required": [
+          "chainId",
+          "address"
+        ],
+        "properties": {
+          "chainId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,17}$",
+            "description": "EIP-155 chain ID as a decimal string."
+          },
+          "address": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "description": "Token contract address: 0x followed by 40 hex digits. Compared case-insensitively wherever subject identity is compared: observation to assertion, conflict grouping, supersession identity and derived claim to dependency. Records and digests keep the spelling supplied."
+          }
+        },
+        "propertyNames": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+        },
+        "additionalProperties": {
+          "type": [
+            "string",
+            "boolean",
+            "null"
+          ],
+          "description": "Accepted by the bundle schema but not part of this claim's contract. Not used to compute support, freshness or finality; still part of the record's digest and inspected by check_invariants (for example a value key naming USD on a quantity claim violates INV-11). Reported as unexpectedKeys in diagnostics when the record fails its shape."
+        },
+        "maxProperties": 16
+      },
+      "value": {
+        "type": "object",
+        "appliesTo": "assertion.value and observation.payload",
+        "required": [
+          "symbol",
+          "decimals",
+          "issuerAuthorityId"
+        ],
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9 _.:/+-]{0,128}$",
+            "description": "Token symbol as published by the issuer or protocol. For an ESTABLISHED identity it must equal the registry symbol. A symbol is never identity on its own."
+          },
+          "decimals": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]?)$",
+            "description": "Token decimals as a decimal string, 0 to 36. For a registered deployment it must equal the registry decimals."
+          },
+          "issuerAuthorityId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9 _.:/+-]{0,128}$",
+            "description": "Authority identifier of the issuer or protocol publication that attests the deployment, for example the registry record's authorityId. It must equal the registry authorityId for the subject deployment and the authorityId of the attesting ISSUER_PUBLICATION source."
+          }
+        },
+        "propertyNames": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+        },
+        "additionalProperties": {
+          "type": [
+            "string",
+            "boolean",
+            "null"
+          ],
+          "description": "Accepted by the bundle schema but not part of this claim's contract. Not used to compute support, freshness or finality; still part of the record's digest and inspected by check_invariants (for example a value key naming USD on a quantity claim violates INV-11). Reported as unexpectedKeys in diagnostics when the record fails its shape."
+        },
+        "maxProperties": 16
+      },
+      "observation": {
+        "origins": {
+          "authoritative": [
+            "AUTHORITY_ATTESTED"
+          ],
+          "corroborating": [
+            "CHAIN_OBSERVED",
+            "PROVIDER_OBSERVED"
+          ]
+        },
+        "sourceKindByOrigin": {
+          "AUTHORITY_ATTESTED": [
+            "ISSUER_PUBLICATION"
+          ],
+          "CHAIN_OBSERVED": [
+            "CHAIN_STATE"
+          ],
+          "PROVIDER_OBSERVED": [
+            "PROVIDER_ENDPOINT"
+          ]
+        },
+        "result": "VALUE",
+        "finalityApplies": false,
+        "requiresFinality": false,
+        "linkage": [
+          "assertion.observationIds lists the ids of the observations that support it; each must exist in bundle.observations.",
+          "observation.sourceId names a bundle source whose kind is listed under sourceKindByOrigin for the observation's origin.",
+          "observation.subject must equal assertion.subject on every subject key; address match case-insensitively, the other keys exactly.",
+          "observation.payload must satisfy the value shape; every supporting payload must agree on the value keys and equal assertion.value on them.",
+          "assertion.origin must be the origin of at least one supporting observation.",
+          "An observation with result NO_RESULT or ERROR carries no value. If no supporting observation carries a value the assertion is UNKNOWN (never zero, never false); otherwise the NO_RESULT limitation is attached and the valued observations are evaluated."
+        ]
+      },
+      "assertion": {
+        "temporality": "CURRENT (fresh within 2592000 seconds of evaluatedAt) or PINNED (a historical point)",
+        "derivationId": "absent for this claim type"
+      },
+      "authority": {
+        "authorityId": "issuer-publication",
+        "kind": "ISSUER_PUBLICATION",
+        "authorityIdSource": "REGISTRY",
+        "maxSupportWithoutAuthority": "PARTIAL",
+        "minIndependentCorroboration": 2,
+        "maxAgeSeconds": 2592000,
+        "requirement": "ESTABLISHED requires at least one observation with origin AUTHORITY_ATTESTED from a source of kind ISSUER_PUBLICATION. The attesting source's authorityId must equal the registry authorityId for the subject deployment, otherwise AUTHORITY_ID_MISMATCH; value.symbol, value.decimals and value.issuerAuthorityId must equal the registry record, otherwise REGISTRY_MISMATCH. Without an authoritative observation, CHAIN_OBSERVED, PROVIDER_OBSERVED observations from 2 or more independent groups reach PARTIAL at most."
+      },
+      "derivation": null,
+      "example": "walletwall://examples/identity-established"
+    },
+    "TOKEN_BALANCE_AT_BLOCK": {
+      "policyId": "wwap/token-balance-at-block/0.1",
+      "derived": false,
+      "subject": {
+        "type": "object",
+        "appliesTo": "assertion.subject and observation.subject",
+        "required": [
+          "chainId",
+          "token",
+          "holder",
+          "blockNumber",
+          "blockHash"
+        ],
+        "properties": {
+          "chainId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,17}$",
+            "description": "EIP-155 chain ID as a decimal string."
+          },
+          "token": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "description": "Token contract address of the balance: 0x followed by 40 hex digits. Compared case-insensitively wherever subject identity is compared: observation to assertion, conflict grouping, supersession identity and derived claim to dependency. Records and digests keep the spelling supplied."
+          },
+          "holder": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "description": "Account address whose balance is observed: 0x followed by 40 hex digits. Compared case-insensitively wherever subject identity is compared: observation to assertion, conflict grouping, supersession identity and derived claim to dependency. Records and digests keep the spelling supplied."
+          },
+          "blockNumber": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,17})$",
+            "description": "Block height as a decimal string."
+          },
+          "blockHash": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{64}$",
+            "description": "Block hash: 0x followed by 64 hex digits. Compared case-insensitively wherever subject identity is compared: observation to assertion, conflict grouping, supersession identity and derived claim to dependency. Records and digests keep the spelling supplied."
+          }
+        },
+        "propertyNames": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+        },
+        "additionalProperties": {
+          "type": [
+            "string",
+            "boolean",
+            "null"
+          ],
+          "description": "Accepted by the bundle schema but not part of this claim's contract. Not used to compute support, freshness or finality; still part of the record's digest and inspected by check_invariants (for example a value key naming USD on a quantity claim violates INV-11). Reported as unexpectedKeys in diagnostics when the record fails its shape."
+        },
+        "maxProperties": 16
+      },
+      "value": {
+        "type": "object",
+        "appliesTo": "assertion.value and observation.payload",
+        "required": [
+          "balanceAtomic",
+          "decimals"
+        ],
+        "properties": {
+          "balanceAtomic": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,77})$",
+            "description": "Balance in atomic units as a canonical decimal integer string, at most 2^256 - 1. Never a JSON number."
+          },
+          "decimals": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]?)$",
+            "description": "Token decimals as a decimal string, 0 to 36. For a registered deployment it must equal the registry decimals."
+          }
+        },
+        "propertyNames": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+        },
+        "additionalProperties": {
+          "type": [
+            "string",
+            "boolean",
+            "null"
+          ],
+          "description": "Accepted by the bundle schema but not part of this claim's contract. Not used to compute support, freshness or finality; still part of the record's digest and inspected by check_invariants (for example a value key naming USD on a quantity claim violates INV-11). Reported as unexpectedKeys in diagnostics when the record fails its shape."
+        },
+        "maxProperties": 16
+      },
+      "observation": {
+        "origins": {
+          "authoritative": [
+            "CHAIN_OBSERVED"
+          ],
+          "corroborating": [
+            "PROVIDER_OBSERVED"
+          ]
+        },
+        "sourceKindByOrigin": {
+          "CHAIN_OBSERVED": [
+            "CHAIN_STATE"
+          ],
+          "PROVIDER_OBSERVED": [
+            "PROVIDER_ENDPOINT"
+          ]
+        },
+        "result": "VALUE",
+        "finalityApplies": true,
+        "requiresFinality": true,
+        "linkage": [
+          "assertion.observationIds lists the ids of the observations that support it; each must exist in bundle.observations.",
+          "observation.sourceId names a bundle source whose kind is listed under sourceKindByOrigin for the observation's origin.",
+          "observation.subject must equal assertion.subject on every subject key; token, holder, blockHash match case-insensitively, the other keys exactly.",
+          "observation.payload must satisfy the value shape; every supporting payload must agree on the value keys and equal assertion.value on them.",
+          "assertion.origin must be the origin of at least one supporting observation.",
+          "An observation with result NO_RESULT or ERROR carries no value. If no supporting observation carries a value the assertion is UNKNOWN (never zero, never false); otherwise the NO_RESULT limitation is attached and the valued observations are evaluated."
+        ]
+      },
+      "assertion": {
+        "temporality": "CURRENT (fresh within 120 seconds of evaluatedAt) or PINNED (a historical point)",
+        "derivationId": "absent for this claim type"
+      },
+      "authority": {
+        "authorityId": "canonical-chain-state",
+        "kind": "CANONICAL_CHAIN_STATE",
+        "authorityIdSource": "NONE",
+        "maxSupportWithoutAuthority": "SUPPORTED",
+        "minIndependentCorroboration": 2,
+        "maxAgeSeconds": 120,
+        "requirement": "ESTABLISHED requires at least one observation with origin CHAIN_OBSERVED from a source of kind CHAIN_STATE. Transport such as an RPC or provider endpoint is recorded as source.transport.retrievedVia and never counts as authority. The authoritative observation must be FINALIZED to be ESTABLISHED; otherwise it is SUPPORTED. Without an authoritative observation, PROVIDER_OBSERVED observations from 2 or more independent groups reach SUPPORTED at most."
+      },
+      "derivation": null,
+      "example": "walletwall://examples/balance-established"
+    },
+    "TOKEN_USD_PRICE": {
+      "policyId": "wwap/token-usd-price/0.1",
+      "derived": false,
+      "subject": {
+        "type": "object",
+        "appliesTo": "assertion.subject and observation.subject",
+        "required": [
+          "chainId",
+          "token"
+        ],
+        "properties": {
+          "chainId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,17}$",
+            "description": "EIP-155 chain ID as a decimal string."
+          },
+          "token": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "description": "Token contract address of the balance: 0x followed by 40 hex digits. Compared case-insensitively wherever subject identity is compared: observation to assertion, conflict grouping, supersession identity and derived claim to dependency. Records and digests keep the spelling supplied."
+          }
+        },
+        "propertyNames": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+        },
+        "additionalProperties": {
+          "type": [
+            "string",
+            "boolean",
+            "null"
+          ],
+          "description": "Accepted by the bundle schema but not part of this claim's contract. Not used to compute support, freshness or finality; still part of the record's digest and inspected by check_invariants (for example a value key naming USD on a quantity claim violates INV-11). Reported as unexpectedKeys in diagnostics when the record fails its shape."
+        },
+        "maxProperties": 16
+      },
+      "value": {
+        "type": "object",
+        "appliesTo": "assertion.value and observation.payload",
+        "required": [
+          "priceUsd"
+        ],
+        "properties": {
+          "priceUsd": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,40})(\\.[0-9]{1,18})?$",
+            "description": "USD price as a decimal string with at most 18 fractional digits. A price is a provider observation and can be at most SUPPORTED."
+          }
+        },
+        "propertyNames": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+        },
+        "additionalProperties": {
+          "type": [
+            "string",
+            "boolean",
+            "null"
+          ],
+          "description": "Accepted by the bundle schema but not part of this claim's contract. Not used to compute support, freshness or finality; still part of the record's digest and inspected by check_invariants (for example a value key naming USD on a quantity claim violates INV-11). Reported as unexpectedKeys in diagnostics when the record fails its shape."
+        },
+        "maxProperties": 16
+      },
+      "observation": {
+        "origins": {
+          "authoritative": [],
+          "corroborating": [
+            "PROVIDER_OBSERVED",
+            "CHAIN_OBSERVED"
+          ]
+        },
+        "sourceKindByOrigin": {
+          "PROVIDER_OBSERVED": [
+            "PROVIDER_ENDPOINT"
+          ],
+          "CHAIN_OBSERVED": [
+            "CHAIN_STATE"
+          ]
+        },
+        "result": "VALUE",
+        "finalityApplies": false,
+        "requiresFinality": false,
+        "linkage": [
+          "assertion.observationIds lists the ids of the observations that support it; each must exist in bundle.observations.",
+          "observation.sourceId names a bundle source whose kind is listed under sourceKindByOrigin for the observation's origin.",
+          "observation.subject must equal assertion.subject on every subject key; token match case-insensitively, the other keys exactly.",
+          "observation.payload must satisfy the value shape; every supporting payload must agree on the value keys and equal assertion.value on them.",
+          "assertion.origin must be the origin of at least one supporting observation.",
+          "An observation with result NO_RESULT or ERROR carries no value. If no supporting observation carries a value the assertion is UNKNOWN (never zero, never false); otherwise the NO_RESULT limitation is attached and the valued observations are evaluated."
+        ]
+      },
+      "assertion": {
+        "temporality": "CURRENT (fresh within 300 seconds of evaluatedAt) or PINNED (a historical point)",
+        "derivationId": "absent for this claim type"
+      },
+      "authority": {
+        "authorityId": "none",
+        "kind": "NONE",
+        "authorityIdSource": "NONE",
+        "maxSupportWithoutAuthority": "SUPPORTED",
+        "minIndependentCorroboration": 2,
+        "maxAgeSeconds": 300,
+        "requirement": "No origin can establish this claim. Observations from PROVIDER_OBSERVED, CHAIN_OBSERVED sources (kinds PROVIDER_ENDPOINT, CHAIN_STATE) corroborate it; with at least 2 independent groups it reaches SUPPORTED at most."
+      },
+      "derivation": null,
+      "example": null
+    },
+    "TOKEN_USD_VALUE": {
+      "policyId": "wwap/token-usd-value/0.1",
+      "derived": true,
+      "subject": {
+        "type": "object",
+        "appliesTo": "assertion.subject",
+        "required": [
+          "chainId",
+          "token",
+          "holder",
+          "blockNumber",
+          "blockHash"
+        ],
+        "properties": {
+          "chainId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,17}$",
+            "description": "EIP-155 chain ID as a decimal string."
+          },
+          "token": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "description": "Token contract address of the balance: 0x followed by 40 hex digits. Compared case-insensitively wherever subject identity is compared: observation to assertion, conflict grouping, supersession identity and derived claim to dependency. Records and digests keep the spelling supplied."
+          },
+          "holder": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "description": "Account address whose balance is observed: 0x followed by 40 hex digits. Compared case-insensitively wherever subject identity is compared: observation to assertion, conflict grouping, supersession identity and derived claim to dependency. Records and digests keep the spelling supplied."
+          },
+          "blockNumber": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,17})$",
+            "description": "Block height as a decimal string."
+          },
+          "blockHash": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{64}$",
+            "description": "Block hash: 0x followed by 64 hex digits. Compared case-insensitively wherever subject identity is compared: observation to assertion, conflict grouping, supersession identity and derived claim to dependency. Records and digests keep the spelling supplied."
+          }
+        },
+        "propertyNames": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+        },
+        "additionalProperties": {
+          "type": [
+            "string",
+            "boolean",
+            "null"
+          ],
+          "description": "Accepted by the bundle schema but not part of this claim's contract. Not used to compute support, freshness or finality; still part of the record's digest and inspected by check_invariants (for example a value key naming USD on a quantity claim violates INV-11). Reported as unexpectedKeys in diagnostics when the record fails its shape."
+        },
+        "maxProperties": 16
+      },
+      "value": {
+        "type": "object",
+        "appliesTo": "assertion.value",
+        "required": [
+          "usdScaled18",
+          "rounding"
+        ],
+        "properties": {
+          "usdScaled18": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,139})$",
+            "description": "USD value scaled by 10^18 as a decimal integer string, computed by rule wwdr.usd-value from balance and price evidence."
+          },
+          "rounding": {
+            "type": "string",
+            "enum": [
+              "FLOOR_SCALED_18"
+            ],
+            "description": "Rounding applied by the derivation rule."
+          }
+        },
+        "propertyNames": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+        },
+        "additionalProperties": {
+          "type": [
+            "string",
+            "boolean",
+            "null"
+          ],
+          "description": "Accepted by the bundle schema but not part of this claim's contract. Not used to compute support, freshness or finality; still part of the record's digest and inspected by check_invariants (for example a value key naming USD on a quantity claim violates INV-11). Reported as unexpectedKeys in diagnostics when the record fails its shape."
+        },
+        "maxProperties": 16
+      },
+      "observation": null,
+      "assertion": {
+        "temporality": "CURRENT or PINNED",
+        "derivationId": "required: names the bundle derivation that produced this assertion"
+      },
+      "authority": {
+        "authorityId": "walletwall-rules",
+        "kind": "WALLETWALL_RULES",
+        "authorityIdSource": "NONE",
+        "maxSupportWithoutAuthority": "PARTIAL",
+        "minIndependentCorroboration": 1,
+        "maxAgeSeconds": null,
+        "requirement": "Established only by the WalletWall rule wwdr.usd-value from its dependency assertions (TOKEN_BALANCE_AT_BLOCK, TOKEN_USD_PRICE). It never carries more support than its weakest dependency and always carries WALLETWALL_DERIVED_NOT_UPSTREAM_AUTHORITY."
+      },
+      "derivation": {
+        "ruleId": "wwdr.usd-value",
+        "requiredDependencyClaimTypes": [
+          "TOKEN_BALANCE_AT_BLOCK",
+          "TOKEN_USD_PRICE"
+        ],
+        "linkage": "assertion.derivationId names a bundle derivation whose outputAssertionId is this assertion's id and whose inputAssertionIds name the dependency assertions; assertion.observationIds is empty and assertion.origin is WALLETWALL_DERIVED. assertion.subject must match every dependency's subject on every subject key the two claim types share (an identity's address compares as the token), otherwise the assertion is NOT_ESTABLISHED with SUBJECT_MISMATCH and check_invariants reports it."
+      },
+      "example": null
+    },
+    "VAULT_TECHNICAL_READINESS": {
+      "policyId": "wwap/vault-technical-readiness/0.1",
+      "derived": true,
+      "subject": {
+        "type": "object",
+        "appliesTo": "assertion.subject",
+        "required": [
+          "chainId",
+          "token",
+          "holder",
+          "blockNumber",
+          "blockHash"
+        ],
+        "properties": {
+          "chainId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,17}$",
+            "description": "EIP-155 chain ID as a decimal string."
+          },
+          "token": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "description": "Token contract address of the balance: 0x followed by 40 hex digits. Compared case-insensitively wherever subject identity is compared: observation to assertion, conflict grouping, supersession identity and derived claim to dependency. Records and digests keep the spelling supplied."
+          },
+          "holder": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "description": "Account address whose balance is observed: 0x followed by 40 hex digits. Compared case-insensitively wherever subject identity is compared: observation to assertion, conflict grouping, supersession identity and derived claim to dependency. Records and digests keep the spelling supplied."
+          },
+          "blockNumber": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,17})$",
+            "description": "Block height as a decimal string."
+          },
+          "blockHash": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{64}$",
+            "description": "Block hash: 0x followed by 64 hex digits. Compared case-insensitively wherever subject identity is compared: observation to assertion, conflict grouping, supersession identity and derived claim to dependency. Records and digests keep the spelling supplied."
+          }
+        },
+        "propertyNames": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+        },
+        "additionalProperties": {
+          "type": [
+            "string",
+            "boolean",
+            "null"
+          ],
+          "description": "Accepted by the bundle schema but not part of this claim's contract. Not used to compute support, freshness or finality; still part of the record's digest and inspected by check_invariants (for example a value key naming USD on a quantity claim violates INV-11). Reported as unexpectedKeys in diagnostics when the record fails its shape."
+        },
+        "maxProperties": 16
+      },
+      "value": {
+        "type": "object",
+        "appliesTo": "assertion.value",
+        "required": [
+          "classification"
+        ],
+        "properties": {
+          "classification": {
+            "type": "string",
+            "enum": [
+              "CRITERIA_MET",
+              "CRITERIA_NOT_MET",
+              "NOT_ESTABLISHED"
+            ],
+            "description": "The published VAULT_TECHNICAL_READINESS classification. Never a generic READY."
+          }
+        },
+        "propertyNames": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+        },
+        "additionalProperties": {
+          "type": [
+            "string",
+            "boolean",
+            "null"
+          ],
+          "description": "Accepted by the bundle schema but not part of this claim's contract. Not used to compute support, freshness or finality; still part of the record's digest and inspected by check_invariants (for example a value key naming USD on a quantity claim violates INV-11). Reported as unexpectedKeys in diagnostics when the record fails its shape."
+        },
+        "maxProperties": 16
+      },
+      "observation": null,
+      "assertion": {
+        "temporality": "CURRENT or PINNED",
+        "derivationId": "required: names the bundle derivation that produced this assertion"
+      },
+      "authority": {
+        "authorityId": "walletwall-rules",
+        "kind": "WALLETWALL_RULES",
+        "authorityIdSource": "NONE",
+        "maxSupportWithoutAuthority": "PARTIAL",
+        "minIndependentCorroboration": 1,
+        "maxAgeSeconds": null,
+        "requirement": "Established only by the WalletWall rule wwvr.vault-technical-readiness from its dependency assertions (ASSET_IDENTITY, TOKEN_BALANCE_AT_BLOCK). It never carries more support than its weakest dependency and always carries WALLETWALL_DERIVED_NOT_UPSTREAM_AUTHORITY."
+      },
+      "derivation": {
+        "ruleId": "wwvr.vault-technical-readiness",
+        "requiredDependencyClaimTypes": [
+          "ASSET_IDENTITY",
+          "TOKEN_BALANCE_AT_BLOCK"
+        ],
+        "linkage": "assertion.derivationId names a bundle derivation whose outputAssertionId is this assertion's id and whose inputAssertionIds name the dependency assertions; assertion.observationIds is empty and assertion.origin is WALLETWALL_DERIVED. assertion.subject must match every dependency's subject on every subject key the two claim types share (an identity's address compares as the token), otherwise the assertion is NOT_ESTABLISHED with SUBJECT_MISMATCH and check_invariants reports it."
+      },
+      "example": "walletwall://examples/vault-readiness-established"
+    }
+  }
+}

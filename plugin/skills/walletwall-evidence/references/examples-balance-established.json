@@ -1,0 +1,94 @@
+{
+  "example": "balance-established",
+  "title": "Established balance at a finalized block (synthetic)",
+  "demonstrates": "The exact TOKEN_BALANCE_AT_BLOCK assertion and chain-state observation shape that evaluates to ESTABLISHED and FINALIZED.",
+  "synthetic": true,
+  "notice": "Synthetic, illustrative evidence published by the WalletWall engine for consumers of the MCP contract. The holder address, block number, block hash, balance, timestamps, source ids, independence groups and the transport label are invented placeholders; no provider served these readings. The contract address, symbol, decimals and issuer authority are copied from the bundled registry record for the deployment so that the identity can be established. Nothing here is a claim about any real wallet, balance or chain state, and the expected states describe evidence sufficiency under the published policies, not truth.",
+  "contract": "walletwall://schemas/claims",
+  "claimType": "TOKEN_BALANCE_AT_BLOCK",
+  "toolCall": {
+    "name": "inspect_evidence",
+    "arguments": {
+      "bundle": {
+        "wwepVersion": "0.1",
+        "sources": [
+          {
+            "id": "src-chain",
+            "kind": "CHAIN_STATE",
+            "transport": {
+              "retrievedVia": "ExampleRpcProvider"
+            },
+            "independenceGroup": "grp-chain"
+          }
+        ],
+        "observations": [
+          {
+            "id": "obs-balance",
+            "sourceId": "src-chain",
+            "origin": "CHAIN_OBSERVED",
+            "observedAt": "2026-10-23T12:00:00Z",
+            "finality": "FINALIZED",
+            "result": "VALUE",
+            "subject": {
+              "chainId": "1",
+              "token": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+              "holder": "0x1234567890123456789012345678901234567890",
+              "blockNumber": "21000000",
+              "blockHash": "0xabababababababababababababababababababababababababababababababab"
+            },
+            "payload": {
+              "balanceAtomic": "1500000",
+              "decimals": "6"
+            }
+          }
+        ],
+        "assertions": [
+          {
+            "id": "a-balance",
+            "claimType": "TOKEN_BALANCE_AT_BLOCK",
+            "origin": "CHAIN_OBSERVED",
+            "temporality": "PINNED",
+            "subject": {
+              "chainId": "1",
+              "token": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+              "holder": "0x1234567890123456789012345678901234567890",
+              "blockNumber": "21000000",
+              "blockHash": "0xabababababababababababababababababababababababababababababababab"
+            },
+            "value": {
+              "balanceAtomic": "1500000",
+              "decimals": "6"
+            },
+            "observationIds": [
+              "obs-balance"
+            ],
+            "assertedAt": "2026-10-23T12:00:00Z"
+          }
+        ],
+        "derivations": []
+      },
+      "evaluatedAt": "2026-10-23T12:00:30Z"
+    }
+  },
+  "expected": {
+    "assertions": {
+      "a-balance": {
+        "supportState": "ESTABLISHED",
+        "freshnessState": "PINNED",
+        "finalityState": "FINALIZED",
+        "authoritySatisfied": true,
+        "limitations": [
+          "REGISTRY_VERIFIED_POINT_IN_TIME",
+          "TRANSPORT_FIDELITY_NOT_VERIFIED"
+        ]
+      }
+    },
+    "invariantViolationCount": 0
+  },
+  "versions": {
+    "wwep": "0.1",
+    "registry": "0.2.0",
+    "policies": "0.1.0-draft",
+    "rules": "0.1.0-draft"
+  }
+}

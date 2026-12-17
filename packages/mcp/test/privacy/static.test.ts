@@ -113,8 +113,12 @@ describe("privacy static proofs", () => {
       for (const m of text.matchAll(/https?:\/\/[^\s"')>]+/g)) {
         const loopbackOnly = relative(f).startsWith("plugin/com.github.copilot/") && /^http:\/\/127\.0\.0\.1(:\$\{[^}]+\})?/.test(m[0]);
         const licenseText = relative(f) === "plugin/THIRD_PARTY_NOTICES.md" && LICENSE_TEXT_URLS.has(m[0]);
+        // A skill's references/ file is a byte-identical copy of a resource the server already serves
+        // (repo/skill-references.test.ts). The only URL any of them holds is the JSON Schema 2020-12 meta-schema identifier
+        // in the evidence schema: an identifier, never fetched, like the Agent Plugins schema identifiers below.
+        const schemaIdentifier = /^plugin\/skills\/[^/]+\/references\/[^/]+\.json$/.test(relative(f)) && m[0] === "https://json-schema.org/draft/2020-12/schema";
         assert.ok(
-          loopbackOnly || licenseText || /^https:\/\/github\.com\/Wallet-Wall\/walletwall-copilot/.test(m[0]) || /^https:\/\/agent-plugins\.org\/schemas\/1\.0\.0\/(plugin|mcp)\.schema\.json$/.test(m[0]),
+          loopbackOnly || licenseText || schemaIdentifier || /^https:\/\/github\.com\/Wallet-Wall\/walletwall-copilot/.test(m[0]) || /^https:\/\/agent-plugins\.org\/schemas\/1\.0\.0\/(plugin|mcp)\.schema\.json$/.test(m[0]),
           `${relative(f)} references ${m[0]}`,
         );
       }

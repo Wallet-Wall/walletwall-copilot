@@ -12,7 +12,7 @@ import { ROOT } from "../support/harness.ts";
 const manifestText = readFileSync(`${ROOT}security/tool-manifest.json`, "utf8").replace(/\r\n/g, "\n");
 const manifest = JSON.parse(manifestText) as {
   manifestVersion: string;
-  tools: { name: string; title: string; description: string; inputSchema: unknown; annotations: unknown }[];
+  tools: { name: string; title: string; description: string; inputSchema: unknown; outputSchema?: { type?: unknown }; annotations: unknown }[];
   resources: unknown[];
 };
 
@@ -30,10 +30,14 @@ describe("tool manifest (tool contracts are security-sensitive)", () => {
     await client.connect(a);
     const { tools } = await client.listTools();
     const live = tools
-      .map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations }))
+      .map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, outputSchema: t.outputSchema, annotations: t.annotations }))
       .sort((x, y) => (x.name < y.name ? -1 : 1));
     assert.equal(canonicalize(live, { numbers: "jcs" }), canonicalize(manifest.tools, { numbers: "jcs" }));
     await client.close();
+  });
+
+  test("every tool in the manifest records the output contract it serves", () => {
+    for (const tool of manifest.tools) assert.equal(tool.outputSchema?.type, "object", `${tool.name} has no output contract in the manifest`);
   });
 
   test("resource contents are pinned by digest in the manifest", () => {

@@ -1,0 +1,10 @@
+account 0x5555555555555555555555555555555555555555 on chain 1 at block 1000 (FINALIZED, state read by block hash)
+structure THRESHOLD_SIGNERS, 2 of 3 required
+  signer 0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa EXPOSURE_INFERRED_FROM_STATE (TRANSACTION_COUNT_ABOVE_ZERO)
+  signer 0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb TRANSACTION_COUNT_ZERO
+  signer 0xcccccccccccccccccccccccccccccccccccccccc EXPOSURE_INFERRED_FROM_STATE (TRANSACTION_COUNT_ABOVE_ZERO)
+SIGNER_KEY_EXPOSURE THRESHOLD_MET_BY_INFERRED_EXPOSURE: 2 inferred from account state, 2 required
+evidence ACCOUNT_STATE_INFERENCE: no signature was read
+limitations KEY_EXISTENCE_ASSUMED OTHER_CHAINS_NOT_EXAMINED SIGNATURES_INSIDE_OTHER_TRANSACTIONS_NOT_EXAMINED TRANSPORT_FIDELITY_NOT_VERIFIED
+does not establish N_ABSENCE_OF_EXPOSURE N_ADVERSARY_CAPABILITY N_ASSET_OR_VALUE N_DIRECT_SIGNATURE_EVIDENCE N_GENUINE_IMPLEMENTATION N_OTHER_CONTROL_PATHS N_SIGNER_IDENTITY N_SIGNER_KEY_EXISTS N_TRANSPORT_FIDELITY
+Experimental, pre-release and unaudited: a reader of caller-supplied chain readings, not a stable or supported release; no independent professional review has taken place.

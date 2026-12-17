@@ -2,7 +2,7 @@
   "manifestVersion": "1",
   "plugin": {
     "name": "walletwall",
-    "version": "0.3.0",
+    "version": "0.3.5",
     "format": "Agent Plugins 1.0.0",
     "schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
   },
@@ -31,13 +31,13 @@
     "walletwall-evidence",
     "walletwall-evidence-audit"
   ],
-  "toolManifestSha512": "8bdb1a192bdfc1d4dcf3da33c2c04c2227897b76293d5d478e7369f7558978a1935a312d9a9cb6759e6fabbc5358de6b646f8825e0b7052a55dc5b230c274578",
-  "serverBundleSha512": "3c1d714f4a0975ad0f578b94ea65014edf34499aa2c8fb58711733979ac4148425924bd6e4304ac7ae525012ec1614d7da6257019f471899fb3751da1091d1a3",
+  "toolManifestSha512": "3ca56d3ebcc918340af7f2b67a6734f127fed6afd7cbdc384538dd56e3d6b6945b3ef343298e528a52dd9d432bb23bf7be1d4ee85665d3119665008b429ee176",
+  "serverBundleSha512": "e370145eb176be5cfa9c85aa45fd2d370c09d7bf0886f3d69af1f35452dfccbc249c7d7f68cf7fc2994d801a6f970b3461ea86e4e9fcdf4d3a890900404585f4",
   "files": [
     {
       "path": "plugin/.claude-plugin/plugin.json",
-      "sha512": "3acd7388cde07b5881fbb42c4780e8115aa8234d294dc5bfd4f6e94f4be2235201889c644076b889a3408086793da26b15b82ce8264dd077acfe5d522080cbee",
-      "bytes": 293
+      "sha512": "7bd46e3ad8a115fb6763870dd0cb3cb72fd26583c31df13adf47671d664950cfb8e1e9179f32b4d6a622675ed1fbf53f166f2cf67ecbaa1b025b891b7e07be36",
+      "bytes": 962
     },
     {
       "path": "plugin/.mcp.json",
@@ -51,7 +51,7 @@
     },
     {
       "path": "plugin/README.md",
-      "sha512": "ea601fffc371f2cd7b71791c6ffc3d70b126fe39883299b38bc9e22d86f49cc82e82b39dd0874771ba1b05ce16d92ff350ad04018d6909ef9159c24644071d49",
+      "sha512": "9f33ab324eb9c207ae7ad90d8e4806f438b08827c66a326ec4005a41c66fc0d1f8f395b1ee432986c7c823091f01303895c419834f818b061e0ea627e11800bc",
       "bytes": 4240
     },
     {
@@ -156,33 +156,103 @@
     },
     {
       "path": "plugin/plugin.json",
-      "sha512": "d743aad8a51ffdb088c86292154fcf6aae6c8b75e5257c600848accaf6fc1e2589084c01999c3b827d3f58df801d0a17eaad4ce9f15007fb1503d9aa21cd1829",
+      "sha512": "33b3dffbbeb0882513ae25d398bc791ffd38284f255d3a7ab88a03e5bdb76cea6ec733209443bda7b18294023b2588bc8d07040bf7599f6610ff50f488cbe54b",
       "bytes": 526
     },
     {
       "path": "plugin/server/walletwall-mcp.mjs",
-      "sha512": "3c1d714f4a0975ad0f578b94ea65014edf34499aa2c8fb58711733979ac4148425924bd6e4304ac7ae525012ec1614d7da6257019f471899fb3751da1091d1a3",
-      "bytes": 1027473
+      "sha512": "e370145eb176be5cfa9c85aa45fd2d370c09d7bf0886f3d69af1f35452dfccbc249c7d7f68cf7fc2994d801a6f970b3461ea86e4e9fcdf4d3a890900404585f4",
+      "bytes": 1035660
     },
     {
       "path": "plugin/skills/vault-readiness/SKILL.md",
-      "sha512": "e640956b71f27a0c3f03de37f0d5c88184485bb7cb68387a35c7304f28210e4365b3c28df3abb0366b43ca42b1cc6523f17c8b31e7ad201c9f39c8b03cc7958e",
-      "bytes": 2637
+      "sha512": "64fa546d871ee669e57e29e5a6bac3e1e52fc28aa43f964080f650c3cb8ec40fce3d255838a5d06b630540fe17787f8a7cc82c8b0ec67e2e9f3be396a495baf5",
+      "bytes": 3867
+    },
+    {
+      "path": "plugin/skills/vault-readiness/references/examples-vault-readiness-established.json",
+      "sha512": "0f43672ad1701eef4790c474de8f0316b8f0c81227027f009d6aa839ed16ba420871fb6cadc10f0be6afc2ea88a2fcfdd3c314849482733fc70e1df8684cea98",
+      "bytes": 6618
+    },
+    {
+      "path": "plugin/skills/vault-readiness/references/examples-vault-readiness-not-established.json",
+      "sha512": "0d504141999da137612478cbbbba81e2caea7ec53dde4108bf9a78eb944b9eb6e901ad8fdc3f876c0424d4ce2e41511df8593181eb7c068bd6d896f3bbc588b6",
+      "bytes": 6911
+    },
+    {
+      "path": "plugin/skills/vault-readiness/references/schemas-claims.json",
+      "sha512": "eb9ff095453d9364d83995c39d331526e2d8570badf59252afab1f692f9fd6d6e28946e4edab7df7c3ddef2c59d1a4a6335ec5cdd858bb7b8988139677f080b0",
+      "bytes": 34345
     },
     {
       "path": "plugin/skills/walletwall-authority/SKILL.md",
-      "sha512": "0aff222f2f50e21926d2003053297435f0b5b7c6dea9a6d267341000b4a9706d0c531413d73e51e8888985a41b765a3cb78a4f30717240001e3d27d95086832b",
-      "bytes": 2094
+      "sha512": "1e1994a81c738d48cc9a895e706c2efe11d5d1106ef1ce544118a89ae76bd5178fcf0f76ec22cd9f522443729f4f240d6d426b727627a422bed89db540bfff1c",
+      "bytes": 3444
+    },
+    {
+      "path": "plugin/skills/walletwall-authority/references/policies-authority.json",
+      "sha512": "3bc54918d767a4994d6955ef5964331441cb2ebc9125dc6c76dfd76cc21fbee30a3aeffcbb21944a8976ac825053f68fa607042fc7949913c673a2a934b20a85",
+      "bytes": 5836
+    },
+    {
+      "path": "plugin/skills/walletwall-authority/references/schemas-claims.json",
+      "sha512": "eb9ff095453d9364d83995c39d331526e2d8570badf59252afab1f692f9fd6d6e28946e4edab7df7c3ddef2c59d1a4a6335ec5cdd858bb7b8988139677f080b0",
+      "bytes": 34345
     },
     {
       "path": "plugin/skills/walletwall-evidence/SKILL.md",
-      "sha512": "c4226d127c15716e6fa84af67ac18b8ce7764b806e0a14bcd8f731189f4350c60a834b6555d3e5ae33e753ed55dc7e9adfabd0f676ef11ac5a5c6c3150fc6ec9",
-      "bytes": 7231
+      "sha512": "1bbb74b0dfe88ac09f8a57ea5d89489efd679b659d20b5bb62dd100c17aaa64a50f134f666ba5eb847f15168dc80b12db5dabedb792f91553aed4b9311d92b90",
+      "bytes": 8681
+    },
+    {
+      "path": "plugin/skills/walletwall-evidence/references/examples-balance-established.json",
+      "sha512": "343777b3bdaabe2364d57d491bee5ceec739ac0bfaf06c925781a0c5b3c8e136d341c2f12a1b60573e39778279129d13e80510b9e6564b70fefd65da233190ac",
+      "bytes": 3503
+    },
+    {
+      "path": "plugin/skills/walletwall-evidence/references/examples-identity-established.json",
+      "sha512": "0e8d40d9d539d154adf75e90cb5cecafadd8cc7a11e64624aa042b14cef07ff674c39d20abb1ad32a6abbf6842de778ea0919b71577f439efa932cdba092da0e",
+      "bytes": 3073
+    },
+    {
+      "path": "plugin/skills/walletwall-evidence/references/examples-vault-readiness-established.json",
+      "sha512": "0f43672ad1701eef4790c474de8f0316b8f0c81227027f009d6aa839ed16ba420871fb6cadc10f0be6afc2ea88a2fcfdd3c314849482733fc70e1df8684cea98",
+      "bytes": 6618
+    },
+    {
+      "path": "plugin/skills/walletwall-evidence/references/examples-vault-readiness-not-established.json",
+      "sha512": "0d504141999da137612478cbbbba81e2caea7ec53dde4108bf9a78eb944b9eb6e901ad8fdc3f876c0424d4ce2e41511df8593181eb7c068bd6d896f3bbc588b6",
+      "bytes": 6911
+    },
+    {
+      "path": "plugin/skills/walletwall-evidence/references/policies-authority.json",
+      "sha512": "3bc54918d767a4994d6955ef5964331441cb2ebc9125dc6c76dfd76cc21fbee30a3aeffcbb21944a8976ac825053f68fa607042fc7949913c673a2a934b20a85",
+      "bytes": 5836
+    },
+    {
+      "path": "plugin/skills/walletwall-evidence/references/schemas-claims.json",
+      "sha512": "eb9ff095453d9364d83995c39d331526e2d8570badf59252afab1f692f9fd6d6e28946e4edab7df7c3ddef2c59d1a4a6335ec5cdd858bb7b8988139677f080b0",
+      "bytes": 34345
+    },
+    {
+      "path": "plugin/skills/walletwall-evidence/references/schemas-evidence.json",
+      "sha512": "00d87cfe27f1472489f735834c084ad11f91d8ca96f916536827cf0951ad68f0fc32d079f0ec33150b01d556204f55f2f984bc40e450776f2b85dfb823b8916e",
+      "bytes": 13650
+    },
+    {
+      "path": "plugin/skills/walletwall-evidence/references/spec-wwep.md",
+      "sha512": "06e62783f8de26fb7c820f17139859704f27efb7ee522330f46fa906e15371e2f083a652e0dde7ab5feae133b9ae3b79b61cf134e1ed4769642cba047b1cc4c7",
+      "bytes": 22623
     },
     {
       "path": "plugin/skills/walletwall-evidence-audit/SKILL.md",
-      "sha512": "4a3f4837273bf830a85b6a76cacb42648e0245d2727ad596528caf4373d619dbeb2b02fe96500cff1e2f5ffc494805aa3389b36c793ff01177da14c934fde340",
-      "bytes": 2252
+      "sha512": "77f094633c61f8cd1bab1a13572f3490835ceee26d839153adfc9038aa03f547dab3edf1db6ec450d8b8b73fc58b8eed8eb175a4153b2c75096140f25da6e018",
+      "bytes": 3561
+    },
+    {
+      "path": "plugin/skills/walletwall-evidence-audit/references/schemas-claims.json",
+      "sha512": "eb9ff095453d9364d83995c39d331526e2d8570badf59252afab1f692f9fd6d6e28946e4edab7df7c3ddef2c59d1a4a6335ec5cdd858bb7b8988139677f080b0",
+      "bytes": 34345
     }
   ]
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { canonicalize, evidenceDigest } from "../canonical.ts";
+import { domainSeparatedBytes } from "../preimage.ts";
 import { ID_RE, hasForbiddenStructure } from "../schemas.ts";
 import {
   ATTESTATION_LIMITS,
@@ -77,14 +78,14 @@ const encoder = new TextEncoder();
  * The one signed-bytes construction of every detached signature in WallPrint: `UTF-8(tag) || 0x00 || UTF-8(RFC 8785(value))`.
  * The tag is a closed ASCII string with no 0x00, so the first 0x00 is the only boundary. Attestations and trust checkpoints both
  * use exactly this function, so there is one signature encoding convention, not two.
+ *
+ * The bytes are built by the dependency-free `domainSeparatedBytes` (../preimage.ts) over the engine's RFC 8785 text. The tag
+ * is turned into text first, exactly as `TextEncoder.encode` turns its argument into text (a missing tag is the empty
+ * string), so even a caller outside the type contract gets the same bytes, the same error and the same order of effects.
  */
 export function domainSeparatedPreimage(tag: string, value: unknown): Uint8Array {
-  const prefix = encoder.encode(tag);
-  const body = encoder.encode(canonicalize(value));
-  const out = new Uint8Array(prefix.length + 1 + body.length);
-  out.set(prefix, 0);
-  out.set(body, prefix.length + 1);
-  return out;
+  const tagText = (tag as string | undefined) === undefined ? "" : `${tag}`;
+  return domainSeparatedBytes(tagText, canonicalize(value));
 }
 
 /**

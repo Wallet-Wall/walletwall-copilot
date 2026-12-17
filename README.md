@@ -62,7 +62,7 @@ Wallet addresses you put in a prompt are processed by Copilot and the model prov
 
 ## Install
 
-From this repository on GitHub (verified with GitHub Copilot CLI 1.0.103 against the public repository, with no credentials):
+From this repository on GitHub (verified with GitHub Copilot CLI 1.0.119 against the public repository, with no credentials):
 
 ```text
 copilot plugin marketplace add Wallet-Wall/walletwall-copilot
@@ -76,9 +76,17 @@ copilot plugin marketplace add <path to this checkout>
 copilot plugin install walletwall@walletwall
 ```
 
-The marketplace and the plugin are both named `walletwall`. Verified with GitHub Copilot CLI 1.0.103: `copilot plugin list --json` reports `walletwall` from marketplace `walletwall`, version 0.2.0. This repository is the plugin source only; the plugin is not an accepted listing in any GitHub or Copilot marketplace or catalog. The official MCP Registry listing covers the MCP server's metadata only and is discovery, not endorsement or certification.
+The marketplace and the plugin are both named `walletwall`; `copilot plugin list --json` reports the version in `plugin/plugin.json`. Verified with GitHub Copilot CLI 1.0.119 in a fresh Copilot home: installing from the public repository copies the plugin into the home's `installed-plugins` folder, `copilot plugin update walletwall@walletwall` fetches it again even at an unchanged version, and `copilot plugin uninstall walletwall@walletwall` removes that copy. From a local checkout the plugin is loaded live from the checkout instead, so updating does nothing and uninstalling only disables it. This repository is the plugin source only; the plugin is not an accepted listing in any GitHub or Copilot marketplace or catalog. The official MCP Registry listing covers the MCP server's metadata only and is discovery, not endorsement or certification.
 
 In the GitHub Copilot app: **Customize → Plugins → marketplace settings → add this repository → Install**. A new session then has the six WalletWall MCP tools, the skill and the WalletWall canvas. What was verified on Windows and what was not: `docs/DESKTOP_INSTALL_PROOF.md`. Requires `node` on `PATH`.
+
+The same engine reaches other hosts through separate distributions:
+
+- **Claude Code and Cowork:** the Claude distribution, [Wallet-Wall/walletwall-claude](https://github.com/Wallet-Wall/walletwall-claude), generated from this repository by its sync pipeline.
+- **Claude Desktop chat:** the MCPB extension `walletwall.mcpb` (`docs/MCPB.md`). Version 0.2.2 is the current version: download it from the `v0.2.2` Release, where `server.json` and the MCP Registry point.
+- **ChatGPT and Codex:** [Wallet-Wall/walletwall-openai](https://github.com/Wallet-Wall/walletwall-openai) serves the same engine from a hosted endpoint. It installs nothing locally, and no release of this repository activates or changes an endpoint.
+
+Release state, versions and checksums for all four: `docs/RELEASE_V0.3.5.md`.
 
 ### Claude Managed Agent (optional)
 
